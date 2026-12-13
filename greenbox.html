@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Greenbox — Remote Agent Terminal</title>
+<meta name="theme-color" content="#0b0d0a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Special+Elite&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg:#0b0d0a; --bg2:#0f120e; --panel:#121510; --panel2:#181c15; --panel3:#1f241b;
+  --line:rgba(214,226,196,.08); --line2:rgba(214,226,196,.15); --line3:rgba(214,226,196,.26);
+  --ink:#e8e5d6; --mute:#9a9e8e; --dim:#62675a;
+  --acc:#9bcf86; --acc2:#c4ecb0; --accbg:rgba(155,207,134,.1);
+  --warn:#dcaa4a; --red:#e0634a; --blue:#6fa3d8; --orange:#e08a3c;
+  --paper:#ece4cf; --paperink:#24211a;
+  --r:12px; --sans:'IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --serif:'Instrument Serif',Georgia,serif; --type:'Special Elite','Courier New',monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(1200px 700px at 15% -10%,rgba(155,207,134,.07),transparent 60%),radial-gradient(900px 600px at 110% 110%,rgba(155,207,134,.04),transparent 60%)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:999;opacity:.05;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+::selection{background:rgba(155,207,134,.3)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input[type=number]{-moz-appearance:textfield}
+.i{width:18px;height:18px;flex:none}
+
+/* ---------- buttons & fields ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);font-weight:500;transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--line3);background:var(--panel3)}
+.btn.primary{background:var(--acc);color:#0d140a;border-color:transparent}
+.btn.primary:hover{background:var(--acc2)}
+.btn.primary:disabled{opacity:.35;cursor:not-allowed}
+.btn.ghost{background:transparent}
+.btn.sm{height:30px;padding:0 10px;font-size:13px;border-radius:8px}
+.btn.big{height:48px;font-size:15px;padding:0 22px;border-radius:11px}
+.btn.danger{color:var(--red)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>span{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.field input,.field select,.inp,.field textarea{height:42px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--bg2);outline:none;transition:.15s;width:100%}
+.field textarea{height:auto;padding:10px 13px;resize:vertical}
+.field input:focus,.field select:focus,.inp:focus,.field textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--accbg)}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239a9e8e' fill='none' stroke-width='1.5'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 12px center!important;padding-right:30px!important}
+.eyebrow{font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}
+.mark{width:40px;height:40px;flex:none}
+.mark.sm{width:22px;height:22px}
+
+/* ---------- lobby ---------- */
+.lobby{position:relative;z-index:1;min-height:100%;display:flex;align-items:center;justify-content:center;padding:48px 24px}
+.lobby-inner{width:100%;max-width:1040px}
+.brand{display:flex;align-items:center;gap:16px}
+.brand h1{font:400 64px/.95 var(--serif);margin:6px 0 0;letter-spacing:-.01em}
+.brand h1 i{color:var(--acc)}
+.lede{max-width:600px;color:var(--mute);font-size:16px;margin:18px 0 36px}
+.lobby-grid{display:grid;grid-template-columns:1fr 1.05fr;gap:28px}
+.col{display:flex;flex-direction:column;gap:18px}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.role{text-align:left;padding:18px;border-radius:var(--r);border:1px solid var(--line2);background:var(--panel);display:flex;flex-direction:column;gap:6px;transition:.18s;position:relative}
+.role:hover{border-color:var(--line3);transform:translateY(-1px)}
+.role b{font:400 24px/1.1 var(--serif)}
+.role small{color:var(--mute);font-size:12.5px}
+.role-k{font:500 11px var(--mono);color:var(--dim);letter-spacing:.1em}
+.role.on{border-color:var(--acc);background:linear-gradient(180deg,var(--accbg),transparent);box-shadow:0 0 0 3px var(--accbg)}
+.role.on .role-k{color:var(--acc)}
+.fine{color:var(--dim);font-size:12.5px;margin:0}
+.code-inp{font:500 22px var(--mono)!important;letter-spacing:.3em;text-transform:uppercase;height:52px!important}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.preview{position:relative;aspect-ratio:16/10;overflow:hidden;background:#060706}
+.preview video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.prev-off{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--mute)}
+.prev-off small{max-width:280px;font-size:12.5px}
+.meter{position:absolute;left:14px;right:14px;bottom:12px;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--acc);transition:width .08s}
+.dev{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lobby-foot{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);display:flex;gap:28px;flex-wrap:wrap;color:var(--dim);font-size:12.5px}
+.lobby-foot b{color:var(--mute);font-weight:500}
+
+/* ---------- session shell ---------- */
+.session{position:relative;z-index:1;height:100vh;display:grid;grid-template-rows:56px 1fr}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 18px;border-bottom:1px solid var(--line);background:rgba(11,13,10,.8);backdrop-filter:blur(8px)}
+.tb-left,.tb-right{display:flex;align-items:center;gap:10px}
+.tb-title{font:400 22px var(--serif);letter-spacing:.01em}
+.sep{width:1px;height:20px;background:var(--line2);margin:0 4px}
+.status{display:flex;align-items:center;gap:8px;font:500 12px var(--mono);color:var(--mute);letter-spacing:.04em}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.status.live i{background:var(--acc);box-shadow:0 0 0 4px rgba(155,207,134,.15);animation:pulse 2.4s infinite}
+.status.wait i{background:var(--warn)}
+.status.lost i{background:var(--red)}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(155,207,134,0)}}
+.code-pill{display:flex;align-items:center;gap:6px;height:30px;padding:0 4px 0 12px;border-radius:30px;border:1px solid var(--line2);font:500 12px var(--mono);color:var(--mute)}
+.code-pill b{color:var(--ink);letter-spacing:.18em}
+.icon-btn{width:26px;height:26px;border-radius:20px;border:0;background:transparent;display:grid;place-items:center;color:var(--mute)}
+.icon-btn:hover{background:var(--panel3);color:var(--ink)}
+.icon-btn .i{width:15px;height:15px}
+.tbtn{width:38px;height:38px;border-radius:10px;border:1px solid transparent;background:transparent;display:grid;place-items:center;color:var(--mute);transition:.15s;position:relative}
+.tbtn:hover{background:var(--panel2);color:var(--ink);border-color:var(--line)}
+.tbtn.off{color:var(--red);background:rgba(224,99,74,.1)}
+.tbtn.on{color:var(--acc);background:var(--accbg)}
+.tbtn.danger:hover{color:var(--red)}
+.tbtn[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:44px;right:0;white-space:nowrap;background:var(--panel3);border:1px solid var(--line2);padding:5px 9px;border-radius:7px;font-size:12px;color:var(--ink);z-index:50;pointer-events:none}
+
+.main{display:grid;min-height:0;gap:0}
+.main.host{grid-template-columns:1fr minmax(380px,440px)}
+.main.host.focus{grid-template-columns:1fr}
+.main.host.focus .console{display:none}
+.main.agent{grid-template-columns:1fr minmax(360px,420px)}
+.main.agent.wide{grid-template-columns:minmax(360px,410px) 1fr minmax(340px,390px)}
+.pane{min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--line);background:rgba(15,18,14,.6)}
+#sheet-pane{border-left:0;border-right:1px solid var(--line);overflow:auto}
+
+/* ---------- stage ---------- */
+.stage{position:relative;margin:12px;border-radius:16px;overflow:hidden;background:#050605;border:1px solid var(--line);min-height:0}
+.stage video#remote{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#050605}
+.stage video#remote.fill{object-fit:cover}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 160px rgba(0,0,0,.55)}
+.pip{position:absolute;right:16px;bottom:16px;width:22%;min-width:150px;max-width:280px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid var(--line2);background:#000;transform:scaleX(-1);z-index:3;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:.2s}
+.pip.screen{transform:none;object-fit:contain}
+.pip.hidden-cam{opacity:.25}
+.stage-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:30px;z-index:2}
+.stage-empty h2{font:400 40px/1.05 var(--serif);margin:0}
+.stage-empty p{color:var(--mute);margin:0;max-width:420px}
+.big-code{font:500 54px/1 var(--mono);letter-spacing:.28em;color:var(--acc);padding:18px 26px 18px 36px;border:1px dashed var(--line3);border-radius:14px;margin:6px 0}
+.radar{width:64px;height:64px;border-radius:50%;border:1px solid var(--line2);position:relative;overflow:hidden}
+.radar::before{content:"";position:absolute;inset:0;background:conic-gradient(from 0deg,transparent 0 300deg,rgba(155,207,134,.5) 360deg);animation:spin 2.2s linear infinite}
+.radar::after{content:"";position:absolute;inset:28px;border-radius:50%;background:var(--acc)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stage-label{position:absolute;left:16px;bottom:16px;z-index:3;display:flex;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:30px;background:rgba(8,10,8,.72);backdrop-filter:blur(6px);border:1px solid var(--line2);font:500 12px var(--mono);color:var(--ink)}
+.chip.red{color:var(--red)}
+.chip .i{width:14px;height:14px}
+.stage-tools{position:absolute;right:16px;top:16px;z-index:4;display:flex;gap:8px;opacity:0;transition:.2s}
+.stage:hover .stage-tools{opacity:1}
+.stage-tools .chip{cursor:pointer}
+.stage-tools input[type=range]{width:90px;accent-color:var(--acc)}
+
+/* spotlight roll */
+.spot{position:absolute;left:50%;bottom:9%;transform:translate(-50%,30px);z-index:6;opacity:0;pointer-events:none;transition:.35s cubic-bezier(.2,.9,.3,1.2);
+  background:rgba(10,12,9,.86);backdrop-filter:blur(12px);border:1px solid var(--line2);border-radius:18px;padding:18px 30px 20px;text-align:center;min-width:300px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.spot.show{opacity:1;transform:translate(-50%,0)}
+.spot .who{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.spot .lbl{font:400 24px/1.2 var(--serif);margin-top:4px}
+.spot .num{font:500 84px/1 var(--mono);margin:8px 0 6px;letter-spacing:-.02em}
+.spot .out{font:600 12px var(--mono);letter-spacing:.2em;text-transform:uppercase}
+.spot .sub{color:var(--mute);font:12px var(--mono);margin-top:6px}
+
+/* outcome colours */
+.o-crit{color:var(--acc2)} .o-success{color:var(--acc)} .o-fail{color:#c9b9a6} .o-fumble{color:var(--red)} .o-lethal{color:var(--red)} .o-dice{color:var(--ink)}
+.num.stamp{animation:stamp .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes stamp{0%{transform:scale(1.5);opacity:.3}100%{transform:scale(1);opacity:1}}
+.spot.crit{border-color:rgba(196,236,176,.6);box-shadow:0 0 60px rgba(155,207,134,.25),0 30px 80px rgba(0,0,0,.6)}
+.spot.fumble,.spot.lethal{border-color:rgba(224,99,74,.6);box-shadow:0 0 60px rgba(224,99,74,.22),0 30px 80px rgba(0,0,0,.6)}
+
+/* banners */
+.banners{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;gap:10px;width:min(560px,calc(100% - 32px))}
+.banner{display:flex;align-items:center;gap:14px;padding:14px 14px 14px 18px;border-radius:14px;background:rgba(14,17,12,.92);backdrop-filter:blur(10px);border:1px solid var(--line2);box-shadow:0 20px 50px rgba(0,0,0,.5);animation:drop .35s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes drop{from{transform:translateY(-14px);opacity:0}}
+.banner .ico{font-size:26px;line-height:1}
+.banner .bt{flex:1;min-width:0}
+.banner .bt b{display:block;font:400 21px/1.15 var(--serif)}
+.banner .bt small{color:var(--mute);font-size:12.5px}
+.banner.warn{border-color:rgba(220,170,74,.5)}
+.banner.danger{border-color:rgba(224,99,74,.7);background:rgba(40,14,10,.92)}
+.banner.danger b{color:#ffb4a4}
+.banner.req{border-color:rgba(155,207,134,.5)}
+
+/* ---------- console / tabs ---------- */
+.tabs{display:flex;gap:2px;padding:10px 10px 0;border-bottom:1px solid var(--line);flex:none;overflow-x:auto}
+.tab{position:relative;border:0;background:transparent;padding:9px 12px 11px;color:var(--mute);font-weight:500;font-size:13px;border-radius:8px 8px 0 0;white-space:nowrap}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--ink)}
+.tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;background:var(--acc);border-radius:2px}
+.tab .badge{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--acc);color:#0d140a;font:600 10.5px var(--mono)}
+.tab-body{flex:1;min-height:0;position:relative}
+.tpane{position:absolute;inset:0;overflow:auto;padding:16px}
+.sect{font:500 10.5px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:20px 0 10px;display:flex;align-items:center;gap:10px}
+.sect::after{content:"";flex:1;height:1px;background:var(--line)}
+.sect:first-child{margin-top:2px}
+.hint{color:var(--dim);font-size:12.5px}
+
+/* ---------- dice ---------- */
+.result{min-height:150px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),var(--bg2));display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;text-align:center;position:relative;overflow:hidden}
+.result .lbl{font:400 19px/1.2 var(--serif);color:var(--mute)}
+.result .num{font:500 60px/1 var(--mono);margin:6px 0}
+.result .out{font:600 11.5px var(--mono);letter-spacing:.18em;text-transform:uppercase}
+.result .sub{color:var(--mute);font:12px var(--mono);margin-top:6px;word-break:break-word}
+.result .flags{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.flag{font:600 11px var(--mono);letter-spacing:.08em;color:var(--red);text-transform:uppercase}
+.result-empty{color:var(--dim);font:400 20px var(--serif)}
+.pct-row{display:grid;grid-template-columns:80px 1fr auto;gap:8px}
+.pct-row .inp{height:40px}
+.pct-t{font:500 18px var(--mono)!important;text-align:center}
+.mods{display:flex;gap:6px;margin-top:10px}
+.mod{flex:1;height:30px;border-radius:8px;border:1px solid var(--line2);background:transparent;font:500 12px var(--mono);color:var(--mute)}
+.mod:hover{color:var(--ink);border-color:var(--line3)}
+.mod.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
+.mod.on.neg{background:rgba(224,99,74,.08);border-color:var(--red);color:var(--red)}
+.dice-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.die{aspect-ratio:1;border-radius:10px;border:1px solid var(--line2);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mute);transition:.15s}
+.die svg{width:24px;height:24px}
+.die span{font:500 10.5px var(--mono)}
+.die:hover{color:var(--acc);border-color:var(--acc);background:var(--accbg)}
+.die:active{transform:scale(.94)}
+.expr-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-top:10px}
+.expr-row .inp{font-family:var(--mono);height:40px}
+.toggle{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--mute);font-size:13px;cursor:pointer;user-select:none}
+.toggle input{appearance:none;width:34px;height:20px;border-radius:20px;background:var(--panel3);border:1px solid var(--line2);position:relative;cursor:pointer;transition:.15s;margin:0;flex:none}
+.toggle input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:.15s}
+.toggle input:checked{background:var(--accbg);border-color:var(--acc)}
+.toggle input:checked::after{left:16px;background:var(--acc)}
+.log-list{display:flex;flex-direction:column;gap:6px}
+.log-item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:9px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.log-item .ln{font:500 18px var(--mono);min-width:44px;text-align:center}
+.log-item .lt{min-width:0}
+.log-item .lt b{display:block;font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log-item .lt small{color:var(--dim);font:11px var(--mono)}
+.log-item .lo{font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;text-align:right}
+.log-item.secret{border-style:dashed}
+.log-item.mine{border-left:2px solid var(--acc)}
+
+/* ---------- sheet ---------- */
+#sheet-root{padding:18px 18px 40px}
+.sh-name{width:100%;border:0;background:transparent;font:400 34px/1.1 var(--serif);padding:0;outline:none;color:var(--ink)}
+.sh-name::placeholder{color:var(--dim)}
+.sh-meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin-top:10px}
+.sh-meta label,.lab{display:flex;flex-direction:column;gap:1px}
+.sh-meta span,.lab span{font:500 9.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.sh input:not([type=checkbox]),.sh textarea{border:0;border-bottom:1px solid transparent;background:transparent;outline:none;padding:3px 0;min-width:0;width:100%;transition:.15s}
+.sh input:not([type=checkbox]):hover,.sh textarea:hover{border-bottom-color:var(--line2)}
+.sh input:not([type=checkbox]):focus,.sh textarea:focus{border-bottom-color:var(--acc)}
+.sh textarea{resize:vertical;min-height:56px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.5}
+.sh textarea:focus{border-color:var(--acc)}
+.sh h3{font:500 10.5px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+.sh h3::after{content:"";flex:1;height:1px;background:var(--line)}
+.sh h3 .filter{order:3;width:110px!important;flex:none;font:12px var(--sans);letter-spacing:0;text-transform:none;border:1px solid var(--line)!important;border-radius:7px;padding:4px 8px!important;color:var(--ink)}
+.modbar{display:flex;align-items:center;gap:6px;margin-top:16px;padding:8px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.modbar>span{font:500 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding:0 6px 0 4px}
+.modbar .mod{height:26px}
+.vitals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.vital{min-width:0;padding:10px 8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.v-top{display:flex;justify-content:space-between;align-items:baseline}
+.v-top span{font:600 11px var(--mono);letter-spacing:.14em}
+.v-top small{font:11px var(--mono);color:var(--dim)}
+.v-mid{display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px}
+.v-mid input{font:500 26px var(--mono)!important;text-align:center;width:44px!important;border:0!important}
+.v-mid button{width:22px;height:22px;flex:none;border-radius:7px;border:1px solid var(--line2);background:transparent;color:var(--mute);display:grid;place-items:center;padding:0;font-size:15px;line-height:1}
+.v-mid button:hover{color:var(--ink);border-color:var(--line3)}
+.bar{height:4px;border-radius:4px;background:rgba(255,255,255,.07);position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc);transition:width .3s}
+.bar em{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--red);border-radius:2px}
+.vital.low .bar i{background:var(--warn)} .vital.crit .bar i{background:var(--red)}
+.vital.crit{border-color:rgba(224,99,74,.4)}
+.vital.hp span{color:#e3a18f}.vital.wp span{color:#a9c3e0}.vital.san span{color:var(--acc)}
+.san-row{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center;margin-top:8px}
+.san-row #san-expr{height:30px;border:1px solid var(--line)!important;border-radius:8px;padding:0 10px!important;font-family:var(--mono);font-size:12.5px}
+.san-row .bp{display:flex;align-items:center;gap:4px;font:600 10.5px var(--mono);color:var(--red);letter-spacing:.08em}
+.san-row .bp input{width:34px!important;font:500 13px var(--mono);text-align:center}
+.stats{display:flex;flex-direction:column;gap:2px}
+.stat{display:grid;grid-template-columns:44px 40px 56px 1fr;gap:8px;align-items:center;padding:4px 6px;border-radius:8px}
+.stat:hover{background:var(--panel)}
+.stat b{font:600 12px var(--mono);letter-spacing:.08em;color:var(--mute)}
+.stat input.sv{font:500 16px var(--mono);text-align:center}
+.stat .feat{font-size:12.5px;color:var(--mute)}
+.x5{height:26px;border-radius:7px;border:1px solid var(--line2);background:transparent;font:500 12px var(--mono);color:var(--acc)}
+.x5:hover{background:var(--accbg);border-color:var(--acc)}
+.skills{display:flex;flex-direction:column}
+.skill{display:grid;grid-template-columns:18px 1fr 42px 28px 18px;gap:8px;align-items:center;padding:3px 6px;border-radius:8px}
+.skill:hover{background:var(--panel)}
+.skill .sk-n{font-size:13px}
+.skill .sk-v{font:500 14px var(--mono);text-align:right}
+.skill.hi .sk-v{color:var(--acc)}
+.skill.zero .sk-n,.skill.zero .sk-v{color:var(--dim)}
+.chk{appearance:none;width:14px;height:14px;border:1px solid var(--line3);border-radius:4px;margin:0;cursor:pointer;position:relative}
+.chk:checked{background:var(--warn);border-color:var(--warn)}
+.chk:checked::after{content:"";position:absolute;left:4px;top:1px;width:3px;height:7px;border:solid #1a1408;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.die-btn{width:28px;height:26px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--dim);display:grid;place-items:center;padding:0}
+.die-btn .i{width:16px;height:16px}
+.skill:hover .die-btn,.die-btn:hover{color:var(--acc);border-color:var(--line2)}
+.del{width:18px;height:18px;border:0;background:transparent;color:transparent;padding:0;font-size:15px;line-height:1}
+.skill:hover .del,.row:hover .del,.wpn:hover .del{color:var(--dim)}
+.del:hover{color:var(--red)!important}
+.add{margin-top:8px}
+.wpn{padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);margin-bottom:8px}
+.wpn-h{display:flex;align-items:center;gap:8px}
+.wpn-h input{font-weight:500;font-size:14px}
+.wpn-g{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:6px 0 8px}
+.wpn-g input{font:13px var(--mono)}
+.wpn-a{display:flex;gap:6px}
+.row{display:grid;grid-template-columns:1fr 46px 24px 24px 18px;gap:6px;align-items:center;padding:3px 6px;border-radius:8px}
+.row:hover{background:var(--panel)}
+.row .sv{font:500 15px var(--mono);text-align:center}
+.row button.pm{width:24px;height:24px;border-radius:7px;border:1px solid var(--line2);background:transparent;color:var(--mute);padding:0}
+.adapt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.adapt>div{padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--mute)}
+.adapt .boxes{display:flex;gap:5px}
+.adapt.full{color:var(--warn)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.io{display:flex;gap:6px;flex-wrap:wrap;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.sheet-empty{padding:40px 10px;text-align:center;color:var(--mute)}
+.sheet-empty h2{font:400 30px var(--serif);margin:0 0 6px;color:var(--ink)}
+
+/* ---------- dossiers ---------- */
+.drop{border:1.5px dashed var(--line3);border-radius:14px;padding:22px;text-align:center;color:var(--mute);transition:.15s;cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--acc);background:var(--accbg);color:var(--ink)}
+.drop b{display:block;font:400 20px var(--serif);color:var(--ink);margin-bottom:2px}
+.memo-form{display:flex;flex-direction:column;gap:8px}
+.memo-form textarea{min-height:110px;font-family:var(--mono);font-size:12.5px}
+.memo-form .inp{height:38px}
+.dossier{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);margin-bottom:8px;transition:.15s}
+.dossier:hover{border-color:var(--line2)}
+.thumb{width:52px;height:52px;border-radius:8px;background:var(--paper) center/cover;display:grid;place-items:center;color:var(--paperink);font:11px var(--type);overflow:hidden;border:1px solid var(--line2);cursor:pointer}
+.thumb.pdf{background:#2a2e26;color:var(--mute);font:600 11px var(--mono)}
+.d-t{min-width:0;cursor:pointer}
+.d-t input{border:0;background:transparent;outline:none;font-weight:500;width:100%;padding:0;border-bottom:1px solid transparent}
+.d-t input:focus{border-bottom-color:var(--acc)}
+.d-t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-meta{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
+.d-meta small{font:11px var(--mono);color:var(--dim)}
+.d-meta select{height:22px;border-radius:6px;border:1px solid var(--line2);background:var(--bg2);font:10px var(--mono);padding:0 22px 0 6px!important;background-position:right 6px center!important}
+.d-act{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.cls{display:inline-block;font:600 9.5px/1 var(--mono);letter-spacing:.12em;padding:4px 6px;border-radius:4px;text-transform:uppercase;border:1px solid currentColor}
+.cls-u{color:var(--acc)}.cls-c{color:var(--blue)}.cls-s{color:var(--red)}.cls-t{color:var(--orange)}.cls-e{color:#e3c24a}
+.sent{font:500 10.5px var(--mono);color:var(--acc)}
+.dossier.new{border-color:var(--acc);box-shadow:0 0 0 3px var(--accbg)}
+
+/* lightbox */
+.lightbox{position:fixed;inset:0;z-index:60;background:rgba(4,5,4,.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:30px}
+.lightbox.open{display:flex;animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+.lb-frame{width:min(1100px,100%);max-height:100%;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:var(--panel);border:1px solid var(--line2);box-shadow:0 40px 120px rgba(0,0,0,.7)}
+.lb-frame header{display:flex;align-items:center;gap:12px;padding:12px 14px 12px 18px;border-bottom:1px solid var(--line)}
+.lb-frame header b{font:400 21px var(--serif)}
+.lb-sp{flex:1}
+.lb-body{overflow:auto;flex:1;min-height:0;background:#070807;display:flex;justify-content:center;align-items:flex-start}
+.lb-body img{max-width:100%;max-height:calc(100vh - 140px);display:block;margin:auto;cursor:zoom-in}
+.lb-body.zoomed img{max-width:none;max-height:none;cursor:zoom-out}
+.lb-body iframe{width:100%;height:calc(100vh - 140px);border:0;background:#fff}
+.lb-frame.memo .lb-body{background:#1a1c17;padding:36px 20px}
+
+/* paper memo */
+.paper{position:relative;width:min(720px,100%);background:var(--paper);color:var(--paperink);padding:56px 64px 120px;font:15px/1.75 var(--type);box-shadow:0 2px 0 #d8cfb6,0 30px 60px rgba(0,0,0,.45);
+  background-image:linear-gradient(rgba(0,0,0,.025) 1px,transparent 1px);background-size:100% 27px;overflow:hidden}
+.paper .band{position:absolute;left:0;right:0;text-align:center;font:600 12px var(--mono);letter-spacing:.3em;padding:6px;color:#fff}
+.paper .band.top{top:0}.paper .band.bot{bottom:0}
+.paper .ph{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.08em;border-bottom:1.5px solid var(--paperink);padding-bottom:10px;margin-bottom:20px;opacity:.85}
+.paper h2{font:400 24px/1.25 var(--type);margin:0 0 18px;text-transform:uppercase;letter-spacing:.04em}
+.paper .pb{white-space:pre-wrap;word-wrap:break-word}
+.redact{background:#14120e;color:transparent;border-radius:1px;box-decoration-break:clone;-webkit-box-decoration-break:clone;user-select:none}
+.redact.host{color:#9b937d;background:#2a2720;user-select:text}
+.rubber{position:absolute;right:36px;bottom:52px;transform:rotate(-14deg);font:700 26px var(--mono);letter-spacing:.12em;border:4px solid;padding:4px 14px;border-radius:6px;opacity:.28;pointer-events:none}
+.bg-u{background:#3f7a3a}.bg-c{background:#2d5d93}.bg-s{background:#a3301f}.bg-t{background:#c26a1c}.bg-e{background:#a8871d}
+.c-u{color:#3f7a3a}.c-c{color:#2d5d93}.c-s{color:#a3301f}.c-t{color:#c26a1c}.c-e{color:#a8871d}
+
+/* incoming */
+.incoming{position:fixed;inset:0;z-index:55;display:none;align-items:center;justify-content:center;background:rgba(4,5,4,.7);backdrop-filter:blur(5px)}
+.incoming.open{display:flex;animation:fade .25s}
+.inc-card{width:min(440px,calc(100% - 40px));padding:30px;border-radius:18px;background:var(--panel);border:1px solid var(--line2);text-align:center;box-shadow:0 40px 100px rgba(0,0,0,.7)}
+.inc-card h3{font:400 32px/1.1 var(--serif);margin:12px 0 4px}
+.inc-card .cls{font-size:13px;padding:7px 12px;margin-top:16px;animation:stamp .5s .25s both cubic-bezier(.2,1.6,.4,1);border-width:2px}
+.inc-card .acts{display:flex;gap:8px;justify-content:center;margin-top:22px}
+.scan{height:2px;margin:18px auto 0;width:100%;background:linear-gradient(90deg,transparent,var(--acc),transparent);animation:scan 1.4s ease-in-out infinite}
+@keyframes scan{0%,100%{opacity:.2;transform:scaleX(.3)}50%{opacity:1;transform:scaleX(1)}}
+
+/* comms */
+.signals{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sig{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);text-align:left;transition:.15s}
+.sig:hover{border-color:var(--line3);background:var(--panel2)}
+.sig .e{font-size:20px}
+.sig b{font-weight:500;font-size:13px;display:block}
+.sig small{color:var(--dim);font-size:11.5px}
+.sig.x{border-color:rgba(224,99,74,.35)}
+.sig.x b{color:#f0a493}
+.sig.sent{border-color:var(--acc);background:var(--accbg)}
+.thread{display:flex;flex-direction:column;gap:8px;min-height:120px}
+.msg{max-width:86%;padding:9px 13px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);align-self:flex-start;font-size:13.5px;word-wrap:break-word}
+.msg.me{align-self:flex-end;background:var(--accbg);border-color:rgba(155,207,134,.25)}
+.msg small{display:block;font:10px var(--mono);color:var(--dim);margin-bottom:3px;letter-spacing:.08em;text-transform:uppercase}
+.msg.sys{align-self:center;background:transparent;border:1px dashed var(--line2);color:var(--mute);font-size:12px;max-width:100%}
+.compose{display:grid;grid-template-columns:1fr auto;gap:8px;position:sticky;bottom:-16px;padding:12px 0 16px;background:linear-gradient(transparent,var(--bg2) 30%)}
+.compose .inp{height:40px}
+
+/* toasts & popover */
+#toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{padding:10px 16px;border-radius:11px;background:var(--panel3);border:1px solid var(--line2);box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:13px;animation:drop .3s;transition:.4s}
+.toast.ok{border-color:rgba(155,207,134,.5)}.toast.warn{border-color:rgba(220,170,74,.6)}.toast.bad{border-color:rgba(224,99,74,.6)}
+.toast.out{opacity:0;transform:translateY(8px)}
+.pop{position:fixed;top:60px;right:14px;z-index:70;width:320px;padding:16px;border-radius:14px;background:var(--panel2);border:1px solid var(--line2);box-shadow:0 30px 70px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:12px}
+.pop h4{margin:0;font:400 20px var(--serif)}
+.kbd{font:11px var(--mono);border:1px solid var(--line2);border-radius:5px;padding:1px 5px;color:var(--mute)}
+
+@media (max-width:860px){
+  .lobby-grid{grid-template-columns:1fr}.brand h1{font-size:48px}
+  .main.host,.main.agent{grid-template-columns:1fr;grid-template-rows:42vh 1fr}
+  .pane{border-left:0;border-top:1px solid var(--line)}
+  .tb-title,.sep{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= LOBBY ================= -->
+<section id="lobby" class="lobby">
+  <div class="lobby-inner">
+    <header class="brand">
+      <svg class="mark" viewBox="0 0 40 40" fill="none"><rect x="3" y="3" width="34" height="34" rx="7" stroke="#9bcf86" stroke-width="1.6"/><rect x="10" y="10" width="20" height="20" rx="3" fill="#9bcf86" fill-opacity=".14" stroke="#9bcf86" stroke-width="1.2"/><rect x="23" y="23" width="7" height="7" rx="1.5" fill="#9bcf86"/></svg>
+      <div><div class="eyebrow">Remote Agent Terminal · Delta Green companion</div><h1>Green<i>box</i></h1></div>
+    </header>
+    <p class="lede">Bring a distant Agent to the table. Live video, synced dice, a living character sheet and classified handouts — over a direct, encrypted peer‑to‑peer line.</p>
+    <div class="lobby-grid">
+      <div class="col">
+        <label class="field"><span>Your name</span><input id="l-name" placeholder="e.g. Agent DRAKE" maxlength="40"></label>
+        <div class="roles">
+          <button class="role" data-role="host"><span class="role-k">01 / HANDLER</span><b>Run the table</b><small>The laptop with the group. Opens the secure line.</small></button>
+          <button class="role" data-role="agent"><span class="role-k">02 / AGENT</span><b>Join remotely</b><small>For the Agent abroad. Connects with the line code.</small></button>
+        </div>
+        <label class="field" id="l-join" hidden><span>Line code from the Handler</span><input id="l-code" class="code-inp" maxlength="6" placeholder="······" autocomplete="off" spellcheck="false"></label>
+        <button id="l-start" class="btn primary big" disabled>Open secure line</button>
+        <p class="fine" id="l-hint">Choose a role to begin.</p>
+      </div>
+      <div class="col">
+        <div class="preview card">
+          <video id="l-prev" autoplay muted playsinline></video>
+          <div class="prev-off" id="l-prev-off"><button class="btn" id="l-cam">Enable camera &amp; microphone</button><small>Test your camera and mic here. Nothing leaves this device until you connect.</small></div>
+          <div class="meter"><i id="l-meter"></i></div>
+        </div>
+        <div class="dev">
+          <label class="field"><span>Camera</span><select id="l-camsel"><option value="">Default</option></select></label>
+          <label class="field"><span>Microphone</span><select id="l-micsel"><option value="">Default</option></select></label>
+        </div>
+      </div>
+    </div>
+    <div class="lobby-foot">
+      <span><b>Peer‑to‑peer.</b> Video and data go device‑to‑device, encrypted by WebRTC.</span>
+      <span><b>No accounts.</b> One code, one line.</span>
+      <span><b>Keys:</b> <span class="kbd">M</span> mute · <span class="kbd">V</span> camera · <span class="kbd">Esc</span> close</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SESSION ================= -->
+<section id="session" class="session" hidden>
+  <header class="topbar">
+    <div class="tb-left">
+      <svg class="mark sm" viewBox="0 0 40 40" fill="none"><rect x="3" y="3" width="34" height="34" rx="7" stroke="#9bcf86" stroke-width="2.4"/><rect x="21" y="21" width="9" height="9" rx="2" fill="#9bcf86"/></svg>
+      <span class="tb-title">Greenbox</span><span class="sep"></span>
+      <span class="status" id="st"><i></i><span id="st-text">Offline</span></span>
+      <span class="code-pill" id="code-pill" hidden>LINE <b id="code-val"></b><button class="icon-btn" id="copy-link" title="Copy invite link"></button></span>
+    </div>
+    <div class="tb-right">
+      <button class="tbtn" id="b-mic" data-tip="Microphone (M)"></button>
+      <button class="tbtn" id="b-cam" data-tip="Camera (V)"></button>
+      <button class="tbtn host-only" id="b-share" data-tip="Share a screen / map"></button>
+      <button class="tbtn" id="b-dev" data-tip="Devices"></button>
+      <button class="tbtn" id="b-sound" data-tip="Sound effects"></button>
+      <button class="tbtn host-only" id="b-focus" data-tip="Table view (hide console)"></button>
+      <button class="tbtn" id="b-full" data-tip="Fullscreen"></button>
+      <button class="tbtn danger" id="b-leave" data-tip="Leave"></button>
+    </div>
+  </header>
+  <main class="main" id="main">
+    <aside class="pane" id="sheet-pane" hidden></aside>
+    <section class="stage" id="stage">
+      <video id="remote" autoplay playsinline></video>
+      <div class="stage-empty" id="stage-empty"></div>
+      <video id="self" class="pip" autoplay muted playsinline></video>
+      <div class="stage-label" id="stage-label"></div>
+      <div class="stage-tools"><span class="chip" id="b-fit">Fill frame</span><span class="chip">Vol <input type="range" id="vol" min="0" max="1" step=".05" value="1"></span></div>
+      <div class="banners" id="banners"></div>
+      <div class="spot" id="spot"></div>
+    </section>
+    <aside class="pane console" id="console">
+      <nav class="tabs" id="tabs"></nav>
+      <div class="tab-body" id="tab-body"></div>
+    </aside>
+  </main>
+</section>
+
+<div class="lightbox" id="lightbox"></div>
+<div class="incoming" id="incoming"></div>
+<div id="toasts"></div>
+<input type="file" id="file-in" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="json-in" accept="application/json,.json" hidden>
+
+<script>
+"use strict";
+/* ============================================================
+   GREENBOX — Remote Agent Terminal
+   Single-file app. Networking: PeerJS (WebRTC) — data + media.
+   ============================================================ */
+const PREFIX = 'greenbox-dg-v1-';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const fmtTime = ts => new Date(ts).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+
+/* ---------- icons ---------- */
+const P = {
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  micoff:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>',
+  cam:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+  camoff:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3zM3 3l18 18"/>',
+  screen:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  dev:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  sound:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
+  mute:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 10l4 4M21 10l-4 4"/>',
+  focus:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  full:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  leave:'<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
+  die:'<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/><circle cx="15" cy="9" r="1.1" fill="currentColor"/><circle cx="9" cy="15" r="1.1" fill="currentColor"/>',
+  req:'<path d="M4 12h13M12 6l6 6-6 6"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  d4:'<path d="M12 3l9 16H3z"/>', d6:'<rect x="4" y="4" width="16" height="16" rx="2.5"/>', d8:'<path d="M12 2l9 10-9 10-9-10z"/><path d="M3 12h18"/>',
+  d10:'<path d="M12 2l9 8-9 12-9-12z"/><path d="M3 10l9 4 9-4M12 14v8"/>', d12:'<path d="M12 2l9.5 7-3.6 11H6.1L2.5 9z"/><path d="M12 7l4.5 3.3-1.7 5.2H9.2l-1.7-5.2z"/>',
+  d20:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 7l5 8H7z"/>', d100:'<circle cx="8.5" cy="12" r="5.5"/><circle cx="15.5" cy="12" r="5.5"/>'
+};
+const I = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+
+/* ---------- sound (synthesised, no assets) ---------- */
+const Sound = {
+  ctx: null, on: LS.get('gb.sound', true),
+  c() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; },
+  tone(f, d = .12, type = 'sine', g = .05, when = 0) {
+    if (!this.on) return;
+    try { const c = this.c(), o = c.createOscillator(), v = c.createGain(), t = c.currentTime + when;
+      o.type = type; o.frequency.value = f; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + .008);
+      v.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(v).connect(c.destination); o.start(t); o.stop(t + d + .05); } catch (e) {}
+  },
+  dice() { for (let i = 0; i < 6; i++) this.tone(700 + Math.random() * 1100, .035, 'square', .012, i * .05 + Math.random() * .02); },
+  crit() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, .35, 'sine', .045, i * .07)); },
+  fumble() { [196, 147].forEach((f, i) => this.tone(f, .45, 'sawtooth', .025, i * .14)); },
+  ping() { this.tone(1320, .16, 'sine', .04); this.tone(1760, .26, 'sine', .035, .1); },
+  alert() { [880, 660, 880, 660].forEach((f, i) => this.tone(f, .14, 'triangle', .05, i * .15)); },
+  type() { for (let i = 0; i < 10; i++) this.tone(1800 + Math.random() * 1600, .015, 'square', .018, i * .055 + Math.random() * .02); }
+};
+
+/* ---------- storage (IndexedDB for handouts) ---------- */
+const DB = {
+  db: null,
+  open() { if (this.db) return Promise.resolve(this.db); return new Promise((res, rej) => { const r = indexedDB.open('greenbox', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('handouts', {keyPath: 'id'}); r.onsuccess = () => res(this.db = r.result); r.onerror = () => rej(r.error); }); },
+  async all() { try { const d = await this.open(); return await new Promise(res => { const q = d.transaction('handouts').objectStore('handouts').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch (e) { return []; } },
+  async put(h) { try { const d = await this.open(); d.transaction('handouts', 'readwrite').objectStore('handouts').put(h); } catch (e) {} },
+  async del(id) { try { const d = await this.open(); d.transaction('handouts', 'readwrite').objectStore('handouts').delete(id); } catch (e) {} }
+};
+
+/* ---------- character sheet model ---------- */
+const STATS = ['STR', 'CON', 'DEX', 'INT', 'POW', 'CHA'];
+const BASE_SKILLS = [['Accounting',10],['Alertness',20],['Anthropology',0],['Archeology',0],['Art (…)',0],['Artillery',0],['Athletics',30],['Bureaucracy',10],['Computer Science',0],['Craft (…)',0],['Criminology',10],['Demolitions',0],['Disguise',10],['Dodge',30],['Drive',20],['Firearms',20],['First Aid',10],['Foreign Language (…)',0],['Forensics',0],['Heavy Machinery',10],['Heavy Weapons',0],['History',10],['HUMINT',10],['Law',0],['Medicine',0],['Melee Weapons',30],['Military Science (…)',0],['Navigate',10],['Occult',10],['Persuade',20],['Pharmacy',0],['Pilot (…)',0],['Psychotherapy',10],['Ride',10],['Science (…)',0],['Search',20],['SIGINT',0],['Stealth',10],['Surgery',0],['Survival',10],['Swim',20],['Unarmed Combat',40],['Unnatural',0]];
+function blankSheet() {
+  return { name: '', profession: '', employer: '', nationality: '', age: '',
+    stats: {STR: 10, CON: 10, DEX: 10, INT: 10, POW: 10, CHA: 10}, features: {},
+    hp: {cur: 10}, wp: {cur: 10}, san: {cur: 50}, bp: 40,
+    skills: BASE_SKILLS.map(([n, v]) => ({n, v, chk: false})),
+    bonds: [{n: '', v: 10}], motivations: '', disorders: '',
+    violence: [false, false, false], helpless: [false, false, false],
+    weapons: [{n: 'Unarmed', pct: 40, range: '—', dmg: '1d4-1', ap: '', leth: 0, ammo: ''}],
+    gear: '', wounds: '', training: '', notes: '' };
+}
+function derived(sh) {
+  const st = sh.stats, unn = (sh.skills.find(s => /^unnatural/i.test(s.n)) || {v: 0}).v;
+  return { hp: Math.ceil(((+st.STR || 0) + (+st.CON || 0)) / 2), wp: +st.POW || 0, san: 99 - (+unn || 0) };
+}
+const getPath = (o, p) => p.split('.').reduce((a, k) => a == null ? a : a[k], o);
+function setPath(o, p, v) { const ks = p.split('.'); let t = o; for (let i = 0; i < ks.length - 1; i++) { if (t[ks[i]] == null) t[ks[i]] = {}; t = t[ks[i]]; } t[ks[ks.length - 1]] = v; }
+
+/* ---------- dice engine ---------- */
+function rnd(n) { const a = new Uint32Array(1), lim = Math.floor(4294967296 / n) * n; let x; do { crypto.getRandomValues(a); x = a[0]; } while (x >= lim); return x % n + 1; }
+function parseDice(expr) {
+  const s = String(expr || '').toLowerCase().replace(/\s+/g, '').replace(/d%/g, 'd100');
+  if (!s) return null;
+  const re = /([+-]?)(?:(\d*)d(\d+)|(\d+))/g; let m, pos = 0; const terms = [];
+  while ((m = re.exec(s))) {
+    if (m.index !== pos) return null; pos = re.lastIndex; const sign = m[1] === '-' ? -1 : 1;
+    if (m[3]) { const c = parseInt(m[2] || '1', 10), sd = parseInt(m[3], 10); if (!c || c > 100 || sd < 2 || sd > 1000) return null; terms.push({sign, c, sd}); }
+    else terms.push({sign, k: parseInt(m[4], 10)});
+  }
+  return pos === s.length && terms.length ? terms : null;
+}
+function rollDice(expr) {
+  const t = parseDice(expr); if (!t) return null; let total = 0;
+  const parts = t.map(x => { if (x.k != null) { total += x.sign * x.k; return {sign: x.sign, k: x.k}; }
+    const rolls = Array.from({length: x.c}, () => rnd(x.sd)); total += x.sign * rolls.reduce((a, b) => a + b, 0); return {sign: x.sign, sd: x.sd, rolls}; });
+  return {total, parts};
+}
+// Delta Green percentile: 01 always critical, 100 always fumble, matching digits = critical (success) or fumble (failure)
+function pctRoll(target) {
+  const r = rnd(100), t = Math.max(0, Math.round(target)), ok = r <= t, dbl = r < 100 && r % 11 === 0;
+  const outcome = r === 1 ? 'crit' : r === 100 ? 'fumble' : dbl ? (ok ? 'crit' : 'fumble') : (ok ? 'success' : 'fail');
+  return {r, t, outcome};
+}
+const fmtPct = r => r === 100 ? '00' : String(r).padStart(2, '0');
+const OUT = {crit: 'Critical success', success: 'Success', fail: 'Failure', fumble: 'Critical failure', lethal: 'Lethal', damage: 'Damage', dice: ''};
+const partsText = parts => parts.map((p, i) => (i || p.sign < 0 ? (p.sign < 0 ? ' − ' : ' + ') : '') + (p.k != null ? p.k : `[${p.rolls.join(', ')}]`)).join('');
+
+/* ---------- app state ---------- */
+const S = {
+  role: null, name: '', code: '', peer: null, conn: null, call: null,
+  localStream: null, screenStream: null, camId: LS.get('gb.cam', ''), micId: LS.get('gb.mic', ''),
+  sheet: null, log: [], handouts: [], msgs: [], mod: 0, reqMod: 0, sanExpr: '1/1d6', skFilter: '',
+  net: 'offline', rtt: null, remoteName: '', remoteMedia: {mic: true, cam: true}, tab: null,
+  secret: false, focus: false, retry: null, hostIdTries: 0, wake: null
+};
+
+/* =====================  LOBBY  ===================== */
+const params = new URLSearchParams(location.search);
+$('#l-name').value = LS.get('gb.name', '');
+let lobbyRole = null, meterRAF = 0;
+function pickRole(r) {
+  lobbyRole = r; $$('.role').forEach(b => b.classList.toggle('on', b.dataset.role === r));
+  $('#l-join').hidden = r !== 'agent'; validateLobby();
+  if (r === 'agent') setTimeout(() => $('#l-code').focus(), 50);
+}
+function validateLobby() {
+  const code = $('#l-code').value.trim().toUpperCase(); let ok = !!lobbyRole, hint = 'Choose a role to begin.';
+  if (lobbyRole === 'host') { const saved = LS.get('gb.hostcode', ''); hint = saved ? `You'll reopen line ${saved} — your Agent's link keeps working.` : 'A permanent line code will be created for your group.'; }
+  if (lobbyRole === 'agent') { ok = code.length === 6; hint = ok ? 'Ready. The Handler must have the line open.' : 'Enter the 6‑character code your Handler gave you.'; }
+  $('#l-start').disabled = !ok; $('#l-start').textContent = lobbyRole === 'agent' ? 'Connect to Handler' : 'Open secure line'; $('#l-hint').textContent = hint;
+}
+$$('.role').forEach(b => b.onclick = () => pickRole(b.dataset.role));
+$('#l-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); validateLobby(); });
+if (params.get('room')) { $('#l-code').value = params.get('room').toUpperCase().slice(0, 6); pickRole('agent'); }
+
+async function getMedia(camId, micId) {
+  const v = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}}; if (camId) v.deviceId = {exact: camId};
+  const a = {echoCancellation: true, noiseSuppression: true, autoGainControl: true}; if (micId) a.deviceId = {exact: micId};
+  try { return await navigator.mediaDevices.getUserMedia({video: v, audio: a}); }
+  catch (e) { try { return await navigator.mediaDevices.getUserMedia({audio: a}); } catch (e2) { return null; } }
+}
+async function fillDevices() {
+  try { const list = await navigator.mediaDevices.enumerateDevices();
+    const fill = (sel, kind, cur) => { sel.innerHTML = list.filter(d => d.kind === kind).map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === cur ? 'selected' : ''}>${esc(d.label || (kind === 'videoinput' ? 'Camera ' : 'Microphone ') + (i + 1))}</option>`).join('') || '<option value="">None found</option>'; };
+    $$('.camsel').concat([$('#l-camsel')]).forEach(s => fill(s, 'videoinput', S.camId));
+    $$('.micsel').concat([$('#l-micsel')]).forEach(s => fill(s, 'audioinput', S.micId));
+  } catch (e) {}
+}
+function startMeter(stream) {
+  cancelAnimationFrame(meterRAF); const tr = stream && stream.getAudioTracks()[0]; if (!tr) return;
+  try { const c = Sound.c(), src = c.createMediaStreamSource(new MediaStream([tr])), an = c.createAnalyser(); an.fftSize = 256; src.connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const loop = () => { an.getByteTimeDomainData(buf); let m = 0; for (const b of buf) m = Math.max(m, Math.abs(b - 128)); $('#l-meter').style.width = Math.min(100, m / 60 * 100) + '%'; if (!$('#lobby').hidden) meterRAF = requestAnimationFrame(loop); };
+    loop(); } catch (e) {}
+}
+async function lobbyPreview() {
+  if (S.localStream) S.localStream.getTracks().forEach(t => t.stop());
+  S.localStream = await getMedia(S.camId, S.micId);
+  if (!S.localStream) { toast('Camera/microphone unavailable — check browser permissions. You can still join without them.', 'warn'); return; }
+  $('#l-prev').srcObject = S.localStream; $('#l-prev-off').hidden = !!S.localStream.getVideoTracks().length;
+  startMeter(S.localStream); fillDevices();
+}
+$('#l-cam').onclick = lobbyPreview;
+$('#l-camsel').onchange = e => { S.camId = e.target.value; LS.set('gb.cam', S.camId); lobbyPreview(); };
+$('#l-micsel').onchange = e => { S.micId = e.target.value; LS.set('gb.mic', S.micId); lobbyPreview(); };
+$('#l-start').onclick = async () => {
+  if (!window.Peer) { toast('Networking library failed to load. Check your internet connection and reload.', 'bad'); return; }
+  S.role = lobbyRole; S.name = $('#l-name').value.trim() || (S.role === 'host' ? 'Handler' : 'Agent'); LS.set('gb.name', $('#l-name').value.trim());
+  Sound.c();
+  if (!S.localStream) S.localStream = await getMedia(S.camId, S.micId);
+  if (!S.localStream) toast('Joining without camera/microphone.', 'warn');
+  startSession(lobbyRole === 'agent' ? $('#l-code').value.trim().toUpperCase() : null);
+};
+
+/* =====================  SESSION SHELL  ===================== */
+function startSession(joinCode) {
+  $('#lobby').hidden = true; $('#session').hidden = false; cancelAnimationFrame(meterRAF);
+  document.body.classList.add('role-' + S.role); $('#main').classList.add(S.role);
+  $$('.host-only').forEach(e => e.hidden = S.role !== 'host');
+  $('#b-share').innerHTML = I('screen'); $('#b-dev').innerHTML = I('dev'); $('#b-full').innerHTML = I('full'); $('#b-leave').innerHTML = I('leave'); $('#b-focus').innerHTML = I('focus'); $('#copy-link').innerHTML = I('copy');
+  updateMediaButtons(); updateSoundBtn();
+  S.sheet = LS.get(S.role === 'agent' ? 'gb.sheet' : 'gb.mirror', null);
+  if (S.role === 'agent' && !S.sheet) S.sheet = blankSheet();
+  if (S.sheet) normaliseSheet(S.sheet);
+  S.log = LS.get('gb.log.' + S.role, []);
+  buildConsole(); attachSelf(); renderStageEmpty(); updateStageLabel();
+  DB.all().then(list => { S.handouts = list.filter(h => h.side === S.role).sort((a, b) => b.ts - a.ts); renderDossiers(); });
+  if (S.role === 'host') startHost(); else startAgent(joinCode);
+  requestWake(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
+  setInterval(() => { if (S.conn && S.conn.open) send({t: 'ping', ts: Date.now()}); }, 4000);
+}
+function normaliseSheet(sh) { const b = blankSheet(); for (const k in b) if (sh[k] == null) sh[k] = b[k]; for (const k of STATS) if (sh.stats[k] == null) sh.stats[k] = 10; }
+async function requestWake() { try { if ('wakeLock' in navigator) S.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+
+function attachSelf() {
+  const v = $('#self'); const vt = S.screenStream ? S.screenStream : S.localStream;
+  v.srcObject = vt || null; v.classList.toggle('screen', !!S.screenStream);
+  v.hidden = !(vt && vt.getVideoTracks().length);
+}
+function setStatus(net) {
+  if (net) S.net = net;
+  const map = {offline: ['', 'Offline'], opening: ['wait', 'Opening line…'], waiting: ['wait', 'Line open · awaiting Agent'], connecting: ['wait', 'Contacting Handler…'],
+    retry: ['wait', 'Handler not on the line yet · retrying'], live: ['live', 'Secure line' + (S.rtt != null ? ` · ${S.rtt} ms` : '')], lost: ['lost', 'Line lost · reconnecting…']};
+  const [cls, txt] = map[S.net] || map.offline; $('#st').className = 'status ' + cls; $('#st-text').textContent = txt;
+  renderStageEmpty();
+}
+function renderStageEmpty() {
+  const el = $('#stage-empty'), live = S.net === 'live' && $('#remote').srcObject;
+  el.hidden = !!live; if (live) return;
+  if (S.role === 'host') {
+    el.innerHTML = S.code ? `<div class="eyebrow">${S.net === 'lost' ? 'Agent disconnected' : 'Awaiting your Agent'}</div><h2>${S.net === 'lost' ? 'Holding the line open.' : 'The line is open.'}</h2><div class="big-code">${esc(S.code)}</div><p>Send your remote Agent this code — or the invite link. It stays the same every session.</p><button class="btn primary" id="se-copy">${I('copy')} Copy invite link</button>`
+      : `<div class="radar"></div><p>Opening a secure line…</p>`;
+    const b = $('#se-copy'); if (b) b.onclick = copyInvite;
+  } else {
+    el.innerHTML = `<div class="radar"></div><div class="eyebrow">${S.net === 'live' ? 'Connected' : 'Line ' + esc(S.code)}</div><h2>${S.net === 'live' ? 'Waiting for the table camera…' : 'Contacting your Handler…'}</h2><p>${S.net === 'retry' ? 'The Handler has not opened the line yet. Greenbox keeps trying automatically.' : 'Establishing an encrypted peer‑to‑peer connection.'}</p>`;
+  }
+}
+function updateStageLabel() {
+  const m = S.remoteMedia, live = S.net === 'live';
+  $('#stage-label').innerHTML = live ? `<span class="chip">${esc(S.remoteName || (S.role === 'host' ? 'Agent' : 'Table'))}</span>${m.mic === false ? `<span class="chip red">${I('micoff')} muted</span>` : ''}${m.cam === false ? `<span class="chip red">${I('camoff')} camera off</span>` : ''}${m.screen ? '<span class="chip">sharing screen</span>' : ''}` : '';
+}
+
+/* ---------- media controls ---------- */
+function track(kind) { return S.localStream && S.localStream.getTracks().find(t => t.kind === kind); }
+function updateMediaButtons() {
+  const a = track('audio'), v = track('video');
+  $('#b-mic').innerHTML = I(a && a.enabled ? 'mic' : 'micoff'); $('#b-mic').classList.toggle('off', !(a && a.enabled));
+  $('#b-cam').innerHTML = I(v && v.enabled ? 'cam' : 'camoff'); $('#b-cam').classList.toggle('off', !(v && v.enabled));
+  $('#b-share').classList.toggle('on', !!S.screenStream);
+  $('#self').classList.toggle('hidden-cam', !!(v && !v.enabled) && !S.screenStream);
+}
+function sendMediaState() { const a = track('audio'), v = track('video'); send({t: 'media', mic: !!(a && a.enabled), cam: !!(v && v.enabled) || !!S.screenStream, screen: !!S.screenStream}); }
+function toggleTrack(kind) { const t = track(kind); if (!t) { toast(`No ${kind === 'audio' ? 'microphone' : 'camera'} available.`, 'warn'); return; } t.enabled = !t.enabled; updateMediaButtons(); sendMediaState(); }
+$('#b-mic').onclick = () => toggleTrack('audio');
+$('#b-cam').onclick = () => toggleTrack('video');
+function sender(kind) { const pc = S.call && S.call.peerConnection; if (!pc) return null; return pc.getSenders().find(s => s.track && s.track.kind === kind) || pc.getTransceivers().map(t => t.sender).find(s => !s.track && 0); }
+async function replaceOutgoing(kind, trk) { const s = sender(kind); if (s && trk) { try { await s.replaceTrack(trk); } catch (e) {} } }
+$('#b-share').onclick = async () => {
+  if (S.screenStream) return stopShare();
+  try { S.screenStream = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 15}, audio: false}); }
+  catch (e) { return; }
+  const st = S.screenStream.getVideoTracks()[0]; st.onended = stopShare; await replaceOutgoing('video', st);
+  attachSelf(); updateMediaButtons(); sendMediaState(); toast('Sharing your screen with the Agent.', 'ok');
+};
+async function stopShare() { if (!S.screenStream) return; S.screenStream.getTracks().forEach(t => t.stop()); S.screenStream = null; const v = track('video'); if (v) await replaceOutgoing('video', v); attachSelf(); updateMediaButtons(); sendMediaState(); }
+$('#b-dev').onclick = e => {
+  e.stopPropagation(); let p = $('#pop-dev'); if (p) { p.remove(); return; }
+  p = document.createElement('div'); p.className = 'pop'; p.id = 'pop-dev';
+  p.innerHTML = `<h4>Devices</h4><label class="field"><span>Camera</span><select class="camsel"></select></label><label class="field"><span>Microphone</span><select class="micsel"></select></label><p class="hint">Tip for the table: a USB speakerphone (conference puck) avoids echo and picks up everyone.</p>`;
+  document.body.append(p); fillDevices(); p.onclick = ev => ev.stopPropagation();
+  $('.camsel', p).onchange = ev => switchDevices(ev.target.value, S.micId);
+  $('.micsel', p).onchange = ev => switchDevices(S.camId, ev.target.value);
+};
+document.addEventListener('click', () => { const p = $('#pop-dev'); if (p) p.remove(); });
+async function switchDevices(cam, mic) {
+  S.camId = cam; S.micId = mic; LS.set('gb.cam', cam); LS.set('gb.mic', mic);
+  const old = S.localStream, wasA = track('audio') ? track('audio').enabled : true, wasV = track('video') ? track('video').enabled : true;
+  const ns = await getMedia(cam, mic); if (!ns) { toast('Could not open that device.', 'bad'); return; }
+  ns.getAudioTracks().forEach(t => t.enabled = wasA); ns.getVideoTracks().forEach(t => t.enabled = wasV);
+  S.localStream = ns;
+  for (const t of ns.getTracks()) if (!(t.kind === 'video' && S.screenStream)) await replaceOutgoing(t.kind, t);
+  if (old) old.getTracks().forEach(t => t.stop());
+  attachSelf(); updateMediaButtons(); toast('Devices switched.', 'ok');
+}
+function updateSoundBtn() { $('#b-sound').innerHTML = I(Sound.on ? 'sound' : 'mute'); $('#b-sound').classList.toggle('off', !Sound.on); }
+$('#b-sound').onclick = () => { Sound.on = !Sound.on; LS.set('gb.sound', Sound.on); updateSoundBtn(); };
+$('#b-focus').onclick = () => { S.focus = !S.focus; $('#main').classList.toggle('focus', S.focus); $('#b-focus').classList.toggle('on', S.focus); };
+$('#b-full').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+$('#b-leave').onclick = () => { if (confirm('Leave the session? Your sheet and handouts are saved on this device.')) { try { S.conn && S.conn.close(); S.call && S.call.close(); S.peer && S.peer.destroy(); } catch (e) {} location.href = location.pathname; } };
+$('#b-fit').onclick = () => { const r = $('#remote'); r.classList.toggle('fill'); $('#b-fit').textContent = r.classList.contains('fill') ? 'Fit frame' : 'Fill frame'; };
+$('#vol').oninput = e => { $('#remote').volume = +e.target.value; };
+function inviteLink() { return location.origin + location.pathname + '?room=' + S.code; }
+function copyInvite() { const l = inviteLink(); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => toast('Invite link copied.', 'ok')).catch(() => prompt('Copy this invite link:', l)); }
+$('#copy-link').onclick = copyInvite;
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeLightbox(); $('#incoming').classList.remove('open'); return; }
+  if ($('#session').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.key === 'm' || e.key === 'M') toggleTrack('audio');
+  if (e.key === 'v' || e.key === 'V') toggleTrack('video');
+});
+
+/* =====================  NETWORK  ===================== */
+function send(o) { if (S.conn && S.conn.open) { try { S.conn.send(o); return true; } catch (e) {} } return false; }
+function blankStream() {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d');
+  const draw = () => { x.fillStyle = '#0b0d0a'; x.fillRect(0, 0, 640, 360); }; draw(); setInterval(draw, 1000);
+  const s = c.captureStream(1);
+  try { const d = Sound.c().createMediaStreamDestination(); s.addTrack(d.stream.getAudioTracks()[0]); } catch (e) {}
+  return s;
+}
+function outStream() { return S.localStream || (S._blank = S._blank || blankStream()); }
+function genCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += A[rnd(A.length) - 1]; return s; }
+
+function startHost() {
+  S.code = LS.get('gb.hostcode', '') || genCode(); setStatus('opening');
+  const peer = S.peer = new Peer(PREFIX + S.code, {debug: 1});
+  peer.on('open', () => { LS.set('gb.hostcode', S.code); S.hostIdTries = 0; $('#code-pill').hidden = false; $('#code-val').textContent = S.code; setStatus(S.conn && S.conn.open ? 'live' : 'waiting'); });
+  peer.on('connection', conn => { if (S.conn && S.conn !== conn) { try { S.conn.close(); } catch (e) {} } bindConn(conn); });
+  peer.on('call', call => { if (S.call && S.call !== call) { try { S.call.close(); } catch (e) {} } call.answer(outStream()); bindCall(call); });
+  peer.on('disconnected', () => { setTimeout(() => { if (!peer.destroyed) try { peer.reconnect(); } catch (e) {} }, 1500); });
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id') {
+      // our old registration may still be alive for a few seconds after a reload
+      if (++S.hostIdTries <= 6) { setStatus('opening'); try { peer.destroy(); } catch (e) {} setTimeout(startHost, 2500); }
+      else { LS.set('gb.hostcode', ''); toast('That line code is taken — created a new one. Send your Agent the new link.', 'warn'); S.hostIdTries = 0; try { peer.destroy(); } catch (e) {} setTimeout(startHost, 300); }
+    } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') { setStatus('lost'); }
+    else if (err.type !== 'peer-unavailable') toast('Connection: ' + err.type, 'warn');
+  });
+}
+function startAgent(code) {
+  S.code = code; setStatus('connecting'); $('#code-pill').hidden = false; $('#code-val').textContent = code;
+  const peer = S.peer = new Peer({debug: 1});
+  peer.on('open', () => dialHost());
+  peer.on('disconnected', () => { setTimeout(() => { if (!peer.destroyed) try { peer.reconnect(); } catch (e) {} }, 1500); });
+  peer.on('call', call => { call.answer(outStream()); bindCall(call); });
+  peer.on('error', err => {
+    if (err.type === 'peer-unavailable') { setStatus('retry'); scheduleRedial(4000); }
+    else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') { setStatus('lost'); scheduleRedial(4000); }
+    else toast('Connection: ' + err.type, 'warn');
+  });
+}
+function scheduleRedial(ms) { if (S.role !== 'agent') return; clearTimeout(S.retry); S.retry = setTimeout(() => { if (!(S.conn && S.conn.open)) dialHost(); }, ms); }
+function dialHost() {
+  if (!S.peer || S.peer.destroyed) return;
+  if (S.peer.disconnected) { try { S.peer.reconnect(); } catch (e) {} return scheduleRedial(3000); }
+  const conn = S.peer.connect(PREFIX + S.code, {reliable: true}); bindConn(conn);
+  scheduleRedial(9000); // safety net if nothing answers
+}
+function bindConn(conn) {
+  conn.on('open', () => {
+    S.conn = conn; clearTimeout(S.retry); setStatus('live'); Sound.ping();
+    send({t: 'hello', name: S.name, role: S.role}); sendMediaState();
+    if (S.role === 'agent') {
+      send({t: 'sheet', sheet: S.sheet}); send({t: 'have', ids: S.handouts.map(h => h.id)});
+      if (!S.call || !S.call.open) { const call = S.peer.call(PREFIX + S.code, outStream()); bindCall(call); }
+    }
+  });
+  conn.on('data', onData);
+  const lost = () => { if (S.conn !== conn) return; S.conn = null; setStatus(S.role === 'host' ? 'waiting' : 'lost'); if (S.role === 'host' && S.net !== 'live') setStatus('lost'); updateStageLabel(); if (S.role === 'agent') scheduleRedial(2500); };
+  conn.on('close', lost); conn.on('error', lost);
+}
+function bindCall(call) {
+  S.call = call;
+  call.on('stream', rs => { const r = $('#remote'); if (r.srcObject !== rs) { r.srcObject = rs; r.play().catch(() => toast('Click anywhere to enable sound.', 'warn')); } renderStageEmpty(); updateStageLabel(); if (S.screenStream) replaceOutgoing('video', S.screenStream.getVideoTracks()[0]); });
+  call.on('close', () => { if (S.call === call) { S.call = null; $('#remote').srcObject = null; renderStageEmpty(); } });
+  const pc = call.peerConnection;
+  if (pc) pc.addEventListener('iceconnectionstatechange', () => { if (pc.iceConnectionState === 'failed') toast('Video path blocked by a network firewall. Data still works — try another network or a phone hotspot.', 'bad'); });
+}
+document.addEventListener('click', () => { const r = $('#remote'); if (r.srcObject && r.paused) r.play().catch(() => {}); });
+
+function onData(m) {
+  if (!m || !m.t) return;
+  switch (m.t) {
+    case 'hello': S.remoteName = m.name; updateStageLabel(); toast(`${m.name} is on the line.`, 'ok'); addMsg({sys: true, text: `${m.name} connected`, ts: Date.now()}); break;
+    case 'media': S.remoteMedia = m; updateStageLabel(); break;
+    case 'sheet': S.sheet = m.sheet; normaliseSheet(S.sheet); saveSheet(); renderSheet(); break;
+    case 'roll': addRoll(m.roll, true); break;
+    case 'handout': receiveHandout(m.h, m.quiet); break;
+    case 'revoke': revokeHandout(m.id); break;
+    case 'ack': { const h = S.handouts.find(x => x.id === m.id); if (h) { h.acked = true; DB.put(h); renderDossiers(); } break; }
+    case 'have': syncHave(m.ids || []); break;
+    case 'msg': addMsg(m.msg, true); break;
+    case 'sig': onSignal(m.sig, m.ts); break;
+    case 'sig-ack': toast('Handler acknowledged.', 'ok'); $$('.sig.sent').forEach(b => b.classList.remove('sent')); break;
+    case 'req': showRequest(m.req); break;
+    case 'ping': send({t: 'pong', ts: m.ts}); break;
+    case 'pong': S.rtt = Date.now() - m.ts; if (S.net === 'live') setStatus(); break;
+  }
+}
+
+/* =====================  CONSOLE / TABS  ===================== */
+function buildConsole() {
+  const tabs = S.role === 'host'
+    ? [['sheet', 'Agent file'], ['dice', 'Dice'], ['dossiers', 'Dossiers'], ['comms', 'Comms'], ['log', 'Log']]
+    : [['sheet', 'Sheet'], ['dice', 'Dice'], ['dossiers', 'Dossiers'], ['comms', 'Comms'], ['log', 'Log']];
+  $('#tabs').innerHTML = tabs.map(([k, l]) => `<button class="tab" data-tab="${k}">${l}<span class="badge" hidden></span></button>`).join('');
+  $('#tab-body').innerHTML = tabs.map(([k]) => `<div class="tpane" data-pane="${k}" hidden></div>`).join('');
+  $$('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  const sr = document.createElement('div'); sr.id = 'sheet-root'; pane('sheet').append(sr); pane('sheet').style.padding = '0';
+  bindSheetEvents(sr);
+  pane('dice').innerHTML = diceHTML(); bindDice();
+  pane('comms').innerHTML = commsHTML(); bindComms();
+  if (S.role === 'host') { pane('dossiers').innerHTML = hostDossierHTML(); bindHostDossiers(); }
+  renderSheet(); renderLog(); renderThread();
+  if (S.role === 'agent') { const mq = matchMedia('(min-width: 1320px)'); const place = () => placeSheet(mq.matches); mq.addEventListener('change', place); place(); }
+  showTab(S.role === 'agent' && $('#main').classList.contains('wide') ? 'dice' : 'sheet');
+}
+const pane = k => $(`.tpane[data-pane="${k}"]`);
+function placeSheet(wide) {
+  const sr = $('#sheet-root'); $('#main').classList.toggle('wide', wide); $('#sheet-pane').hidden = !wide;
+  $('.tab[data-tab="sheet"]').hidden = wide;
+  if (wide) { $('#sheet-pane').append(sr); if (S.tab === 'sheet') showTab('dice'); } else pane('sheet').append(sr);
+}
+function showTab(k) { S.tab = k; $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === k)); $$('.tpane').forEach(p => p.hidden = p.dataset.pane !== k); badge(k, 0); if (k === 'comms') { const t = pane('comms'); t.scrollTop = t.scrollHeight; } }
+function badge(k, n) { const b = $(`.tab[data-tab="${k}"] .badge`); if (!b) return; if (n === 0) { b.hidden = true; b.textContent = ''; return; } b.textContent = (+b.textContent || 0) + n; b.hidden = false; }
+function tabVisible(k) { if (k === 'sheet' && $('#main').classList.contains('wide')) return true; return S.tab === k && !S.focus; }
+
+/* =====================  CHARACTER SHEET  ===================== */
+let syncT = 0;
+function saveSheet() { LS.set(S.role === 'agent' ? 'gb.sheet' : 'gb.mirror', S.sheet); }
+function sheetChanged() { saveSheet(); clearTimeout(syncT); syncT = setTimeout(() => send({t: 'sheet', sheet: S.sheet}), 280); }
+function modBarHTML(which) {
+  const cur = which === 'req' ? S.reqMod : S.mod;
+  return `<div class="modbar"><span>${which === 'req' ? 'Request mod' : 'Next test'}</span>${[-40, -20, 0, 20, 40].map(v => `<button class="mod ${v === cur ? 'on' : ''} ${v < 0 ? 'neg' : ''}" data-modset="${which}" data-v="${v}">${v > 0 ? '+' + v : v === 0 ? '±0' : '−' + (-v)}</button>`).join('')}</div>`;
+}
+function vitalHTML(k, label, cur, max, bp) {
+  const pct = max ? clamp(cur / max * 100, 0, 100) : 0, low = cur <= max * .5, crit = k === 'san' ? (bp != null && cur <= bp) : cur <= Math.max(2, max * .25);
+  return `<div class="vital ${k} ${crit ? 'crit' : low ? 'low' : ''}" data-vital="${k}"><div class="v-top"><span>${label}</span><small>/ ${max}</small></div>
+    <div class="v-mid"><button data-act="dec" data-k="${k}">−</button><input type="number" data-p="${k}.cur" data-n value="${cur}"><button data-act="inc" data-k="${k}">+</button></div>
+    <div class="bar"><i style="width:${pct}%"></i>${bp != null && max ? `<em style="left:${clamp(bp / max * 100, 0, 100)}%" title="Breaking point"></em>` : ''}</div></div>`;
+}
+function sheetHTML() {
+  const sh = S.sheet, host = S.role === 'host';
+  if (!sh) return `<div class="sheet-empty"><h2>No Agent file yet</h2><p>It appears here — live — as soon as your Agent connects.</p></div>`;
+  const d = derived(sh), dieBtn = (act, attrs) => `<button class="die-btn" data-act="${act}" ${attrs} title="${host ? 'Request this roll from the Agent' : 'Roll'}">${I(host ? 'req' : 'die')}</button>`;
+  const adapt = (key, label) => { const a = sh[key] || [false, false, false], full = a.every(Boolean); return `<div class="${full ? 'full' : ''}"><span>${full ? 'Adapted to ' + label : label}</span><span class="boxes">${a.map((v, i) => `<input type="checkbox" class="chk" data-p="${key}.${i}" ${v ? 'checked' : ''}>`).join('')}</span></div>`; };
+  return `<div class="sh">
+    <input class="sh-name" data-p="name" value="${esc(sh.name)}" placeholder="Agent name">
+    <div class="sh-meta">${['profession', 'employer', 'nationality', 'age'].map(k => `<label><span>${k}</span><input data-p="${k}" value="${esc(sh[k])}"></label>`).join('')}</div>
+    ${modBarHTML(host ? 'req' : 'self')}
+    ${host ? '<p class="hint" style="margin:8px 2px 0">Tap any → arrow to send a roll request to the Agent. Edits here sync to their sheet.</p>' : ''}
+    <div class="vitals">${vitalHTML('hp', 'HP', sh.hp.cur, d.hp)}${vitalHTML('wp', 'WP', sh.wp.cur, d.wp)}${vitalHTML('san', 'SAN', sh.san.cur, d.san, sh.bp)}</div>
+    <div class="san-row"><input id="san-expr" value="${esc(S.sanExpr)}" placeholder="SAN loss, e.g. 1/1d6" title="Success loss / failure loss"><button class="btn sm" data-act="san-check">${host ? 'Request SAN' : 'SAN check'}</button><label class="bp" title="Breaking point">BP<input type="number" data-p="bp" data-n value="${sh.bp}"></label><button class="btn sm ghost" data-act="luck">Luck</button></div>
+    <h3>Statistics</h3>
+    <div class="stats">${STATS.map(k => `<div class="stat"><b>${k}</b><input type="number" class="sv" data-p="stats.${k}" data-n value="${sh.stats[k]}"><button class="x5" data-act="roll-stat" data-k="${k}" title="${host ? 'Request' : 'Roll'} ${k}×5">${sh.stats[k] * 5}%</button><input class="feat" data-p="features.${k}" value="${esc((sh.features || {})[k] || '')}" placeholder="Distinguishing feature"></div>`).join('')}</div>
+    <h3>Skills<input class="filter" id="sk-filter" placeholder="Filter…" value="${esc(S.skFilter)}"></h3>
+    <div class="skills">${sh.skills.map((s, i) => `<div class="skill ${+s.v >= 50 ? 'hi' : ''} ${+s.v === 0 ? 'zero' : ''}" data-name="${esc(String(s.n).toLowerCase())}"><input type="checkbox" class="chk" data-p="skills.${i}.chk" ${s.chk ? 'checked' : ''} title="Failed this session — improvement roll at session end"><input class="sk-n" data-p="skills.${i}.n" value="${esc(s.n)}"><input type="number" class="sk-v" data-p="skills.${i}.v" data-n value="${s.v}">${dieBtn('roll-skill', `data-i="${i}"`)}<button class="del" data-act="del-skill" data-i="${i}" title="Remove">×</button></div>`).join('')}</div>
+    <button class="btn ghost sm add" data-act="add-skill">+ Add skill</button>
+    <h3>Weapons</h3>
+    ${sh.weapons.map((w, i) => `<div class="wpn"><div class="wpn-h"><input data-p="weapons.${i}.n" value="${esc(w.n)}" placeholder="Weapon"><button class="del" data-act="del-wpn" data-i="${i}">×</button></div>
+      <div class="wpn-g">${[['pct', 'Skill %', 1], ['range', 'Range'], ['dmg', 'Damage'], ['ap', 'AP'], ['leth', 'Leth %', 1], ['ammo', 'Ammo']].map(([k, l, n]) => `<label class="lab"><span>${l}</span><input ${n ? 'type="number" data-n' : ''} data-p="weapons.${i}.${k}" value="${esc(w[k])}"></label>`).join('')}</div>
+      <div class="wpn-a"><button class="btn sm" data-act="wpn-atk" data-i="${i}">${host ? '→ ' : ''}Attack ${+w.pct || 0}%</button>${w.dmg ? `<button class="btn sm ghost" data-act="wpn-dmg" data-i="${i}">${host ? '→ ' : ''}Damage ${esc(w.dmg)}</button>` : ''}${+w.leth ? `<button class="btn sm ghost danger" data-act="wpn-leth" data-i="${i}">${host ? '→ ' : ''}Lethality ${+w.leth}%</button>` : ''}</div></div>`).join('')}
+    <button class="btn ghost sm" data-act="add-wpn">+ Add weapon</button>
+    <h3>Bonds</h3>
+    ${sh.bonds.map((b, i) => `<div class="row"><input data-p="bonds.${i}.n" value="${esc(b.n)}" placeholder="Person or group"><input type="number" class="sv" data-p="bonds.${i}.v" data-n value="${b.v}"><button class="pm" data-act="bond-dec" data-i="${i}">−</button><button class="pm" data-act="bond-inc" data-i="${i}">+</button><button class="del" data-act="del-bond" data-i="${i}">×</button></div>`).join('')}
+    <button class="btn ghost sm add" data-act="add-bond">+ Add bond</button>
+    <h3>Psyche</h3>
+    <div class="grid2"><label class="lab"><span>Motivations</span><textarea data-p="motivations">${esc(sh.motivations)}</textarea></label><label class="lab"><span>Disorders</span><textarea data-p="disorders">${esc(sh.disorders)}</textarea></label></div>
+    <div class="adapt">${adapt('violence', 'Violence')}${adapt('helpless', 'Helplessness')}</div>
+    <h3>Field kit</h3>
+    <div class="grid2"><label class="lab"><span>Armor &amp; gear</span><textarea data-p="gear">${esc(sh.gear)}</textarea></label><label class="lab"><span>Wounds &amp; ailments</span><textarea data-p="wounds">${esc(sh.wounds)}</textarea></label></div>
+    <label class="lab" style="margin-top:10px"><span>Special training</span><textarea data-p="training">${esc(sh.training)}</textarea></label>
+    <label class="lab" style="margin-top:10px"><span>Notes</span><textarea data-p="notes" style="min-height:90px">${esc(sh.notes)}</textarea></label>
+    <div class="io"><button class="btn sm ghost" data-act="export">Export sheet</button><button class="btn sm ghost" data-act="import">Import</button>${host ? '' : '<button class="btn sm ghost" data-act="clear-checks">Clear improvement checks</button><button class="btn sm ghost danger" data-act="reset">New Agent</button>'}</div>
+  </div>`;
+}
+function renderSheet() {
+  const root = $('#sheet-root'); if (!root) return;
+  const a = document.activeElement, p = a && a.dataset && a.dataset.p, sel = p && a.selectionStart, scroll = root.parentElement ? root.parentElement.scrollTop : 0;
+  root.innerHTML = sheetHTML(); applyFilter();
+  if (root.parentElement) root.parentElement.scrollTop = scroll;
+  if (p) { const n = root.querySelector(`[data-p="${p}"]`); if (n) { n.focus(); try { if (sel != null) n.setSelectionRange(sel, sel); } catch (e) {} } }
+}
+function applyFilter() { const q = S.skFilter.trim().toLowerCase(); $$('#sheet-root .skill').forEach(r => r.hidden = q && !r.dataset.name.includes(q)); }
+function refreshDerived() {
+  const sh = S.sheet, d = derived(sh);
+  STATS.forEach(k => { const b = $(`#sheet-root .x5[data-k="${k}"]`); if (b) b.textContent = (sh.stats[k] || 0) * 5 + '%'; });
+  [['hp', d.hp], ['wp', d.wp], ['san', d.san]].forEach(([k, max]) => {
+    const el = $(`#sheet-root [data-vital="${k}"]`); if (!el) return; const tmp = document.createElement('div');
+    tmp.innerHTML = vitalHTML(k, k.toUpperCase(), sh[k].cur, max, k === 'san' ? sh.bp : null); const nv = tmp.firstElementChild;
+    el.className = nv.className; $('.v-top small', el).textContent = '/ ' + max; $('.bar', el).innerHTML = $('.bar', nv).innerHTML;
+    const inp = $('input', el); if (inp !== document.activeElement) inp.value = sh[k].cur;
+  });
+  $$('#sheet-root .skill').forEach((r, i) => { const s = sh.skills[i]; if (!s) return; r.classList.toggle('hi', +s.v >= 50); r.classList.toggle('zero', +s.v === 0); });
+}
+function bindSheetEvents(root) {
+  root.addEventListener('input', e => {
+    const el = e.target;
+    if (el.id === 'sk-filter') { S.skFilter = el.value; applyFilter(); return; }
+    if (el.id === 'san-expr') { S.sanExpr = el.value; return; }
+    const p = el.dataset.p; if (!p || !S.sheet) return;
+    const v = el.type === 'checkbox' ? el.checked : el.hasAttribute('data-n') ? (parseInt(el.value, 10) || 0) : el.value;
+    setPath(S.sheet, p, v); refreshDerived(); sheetChanged();
+    if (/^(violence|helpless)\./.test(p) || /^weapons\.\d+\.(pct|leth|dmg)$/.test(p)) { clearTimeout(root._rt); root._rt = setTimeout(() => { if (!root.contains(document.activeElement) || /checkbox/.test(document.activeElement.type)) renderSheet(); }, 700); }
+  });
+  root.addEventListener('focusout', e => { if (/^weapons\./.test(e.target.dataset.p || '')) setTimeout(renderSheet, 0); });
+  root.addEventListener('click', e => {
+    const m = e.target.closest('[data-modset]');
+    if (m) { const v = +m.dataset.v; if (m.dataset.modset === 'req') S.reqMod = v; else setMod(v); $$('[data-modset="' + m.dataset.modset + '"]').forEach(b => b.classList.toggle('on', +b.dataset.v === v)); return; }
+    const b = e.target.closest('[data-act]'); if (!b || !S.sheet) return;
+    sheetAction(b.dataset.act, b.dataset);
+  });
+}
+function sheetAction(act, ds, opts = {}) {
+  const sh = S.sheet, i = +ds.i, host = S.role === 'host' && !opts.fromRequest;
+  const rollActs = ['roll-skill', 'roll-stat', 'luck', 'wpn-atk', 'wpn-dmg', 'wpn-leth', 'san-check'];
+  if (host && rollActs.includes(act)) return requestRoll(act, ds);
+  const mod = opts.mod != null ? opts.mod : S.mod;
+  switch (act) {
+    case 'roll-skill': { const s = sh.skills[i]; return rollTest({label: s.n, base: +s.v, skillIdx: i}, mod, opts.mod == null); }
+    case 'roll-stat': return rollTest({label: `${ds.k} ×5`, base: (sh.stats[ds.k] || 0) * 5}, mod, opts.mod == null);
+    case 'luck': return rollTest({label: 'Luck', base: 50}, mod, opts.mod == null);
+    case 'wpn-atk': { const w = sh.weapons[i]; return rollTest({label: `${w.n || 'Weapon'} — attack`, base: +w.pct || 0}, mod, opts.mod == null); }
+    case 'wpn-dmg': { const w = sh.weapons[i]; return doRoll({type: 'dice', expr: w.dmg, label: `${w.n || 'Weapon'} — damage`}); }
+    case 'wpn-leth': { const w = sh.weapons[i]; return doRoll({type: 'leth', target: +w.leth || 0, label: `${w.n || 'Weapon'} — lethality`}); }
+    case 'san-check': return sanCheck(opts.expr || S.sanExpr);
+    case 'inc': case 'dec': { const k = ds.k; sh[k].cur = Math.max(0, (+sh[k].cur || 0) + (act === 'inc' ? 1 : -1)); refreshDerived(); return sheetChanged(); }
+    case 'bond-inc': case 'bond-dec': sh.bonds[i].v = Math.max(0, (+sh.bonds[i].v || 0) + (act === 'bond-inc' ? 1 : -1)); break;
+    case 'add-skill': sh.skills.push({n: 'New skill', v: 0, chk: false}); break;
+    case 'del-skill': if (!confirm(`Remove “${sh.skills[i].n}”?`)) return; sh.skills.splice(i, 1); break;
+    case 'add-wpn': sh.weapons.push({n: '', pct: 20, range: '', dmg: '', ap: '', leth: 0, ammo: ''}); break;
+    case 'del-wpn': sh.weapons.splice(i, 1); break;
+    case 'add-bond': sh.bonds.push({n: '', v: sh.stats.CHA || 10}); break;
+    case 'del-bond': sh.bonds.splice(i, 1); break;
+    case 'clear-checks': sh.skills.forEach(s => s.chk = false); break;
+    case 'export': { const blob = new Blob([JSON.stringify(sh, null, 2)], {type: 'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (sh.name || 'agent').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') + '.json'; a.click(); return; }
+    case 'import': $('#json-in').click(); return;
+    case 'reset': if (!confirm('Start a blank Agent sheet? Export first if you want to keep this one.')) return; S.sheet = blankSheet(); break;
+    default: return;
+  }
+  renderSheet(); sheetChanged();
+}
+$('#json-in').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const sh = JSON.parse(await f.text()); if (!sh || !sh.stats || !Array.isArray(sh.skills)) throw 0; normaliseSheet(sh); S.sheet = sh; renderSheet(); sheetChanged(); toast('Sheet imported.', 'ok'); }
+  catch (err) { toast('That file is not a Greenbox sheet.', 'bad'); }
+};
+function setMod(v) { S.mod = v; $$('[data-modset="self"]').forEach(b => b.classList.toggle('on', +b.dataset.v === v)); }
+function rollTest(spec, mod, consumesMod) {
+  const target = spec.base + mod;
+  const roll = doRoll({type: 'pct', target, base: spec.base, mod, label: spec.label});
+  if (consumesMod && S.mod !== 0) setMod(0);
+  if (roll && spec.skillIdx != null && (roll.outcome === 'fail' || roll.outcome === 'fumble') && S.sheet.skills[spec.skillIdx] && !S.sheet.skills[spec.skillIdx].chk) {
+    S.sheet.skills[spec.skillIdx].chk = true; renderSheet(); sheetChanged();
+  }
+  return roll;
+}
+function sanCheck(expr) {
+  const sh = S.sheet, parts = String(expr || '').split('/').map(s => s.trim());
+  if (parts.length !== 2 || !parseDice(parts[0]) || !parseDice(parts[1])) { toast('SAN loss must look like 0/1d4 or 1/1d6.', 'warn'); return; }
+  const p = pctRoll(+sh.san.cur || 0), ok = p.outcome === 'crit' || p.outcome === 'success', lossExpr = ok ? parts[0] : parts[1];
+  const loss = Math.max(0, rollDice(lossExpr).total), before = +sh.san.cur || 0, after = Math.max(0, before - loss);
+  sh.san.cur = after; const flags = [];
+  if (loss >= 5) flags.push('5+ SAN lost — temporary insanity');
+  if (after <= sh.bp && before > sh.bp) flags.push('Breaking point reached');
+  else if (after <= sh.bp) flags.push('At or below breaking point');
+  if (after === 0) flags.push('SAN 0 — permanently insane');
+  const roll = doRoll({type: 'san', pre: {...p, loss, lossExpr, before, after, flags, expr}, label: 'Sanity check'});
+  renderSheet(); sheetChanged(); return roll;
+}
+
+/* ---------- roll requests (Handler → Agent) ---------- */
+function requestRoll(act, ds) {
+  if (!(S.conn && S.conn.open)) { toast('Agent not connected.', 'warn'); return; }
+  const sh = S.sheet, i = +ds.i, mod = S.reqMod; let label = '';
+  if (act === 'roll-skill') label = sh.skills[i].n; else if (act === 'roll-stat') label = ds.k + ' ×5'; else if (act === 'luck') label = 'Luck';
+  else if (act === 'wpn-atk') label = (sh.weapons[i].n || 'Weapon') + ' attack'; else if (act === 'wpn-dmg') label = (sh.weapons[i].n || 'Weapon') + ' damage';
+  else if (act === 'wpn-leth') label = (sh.weapons[i].n || 'Weapon') + ' lethality'; else if (act === 'san-check') label = 'Sanity check ' + S.sanExpr;
+  const pct = ['roll-skill', 'roll-stat', 'luck', 'wpn-atk'].includes(act);
+  send({t: 'req', req: {id: uid(), act, i: ds.i, k: ds.k, label, mod: pct ? mod : null, expr: act === 'san-check' ? S.sanExpr : null}});
+  toast(`Requested: ${label}${pct && mod ? ` (${mod > 0 ? '+' : ''}${mod}%)` : ''}`, 'ok');
+}
+function showRequest(req) {
+  Sound.ping();
+  const modTxt = req.mod ? ` <span style="color:${req.mod > 0 ? 'var(--acc)' : 'var(--red)'}">${req.mod > 0 ? '+' : '−'}${Math.abs(req.mod)}%</span>` : '';
+  banner({id: 'req-' + req.id, cls: 'req', ico: '🎲', title: `${esc(req.label)}${modTxt}`, sub: 'Your Handler requests a roll',
+    actions: [{label: 'Roll', primary: true, fn: () => sheetAction(req.act, {i: req.i, k: req.k}, {fromRequest: true, mod: req.mod, expr: req.expr})}, {label: '×', fn: () => {}}]});
+}
+
+/* =====================  ROLLS  ===================== */
+function doRoll(spec) {
+  const roll = {id: uid(), by: S.name, role: S.role, label: spec.label || '', type: spec.type, ts: Date.now(), secret: S.role === 'host' && S.secret};
+  if (spec.type === 'pct') Object.assign(roll, pctRoll(spec.target), {base: spec.base, mod: spec.mod || 0});
+  else if (spec.type === 'dice') { const d = rollDice(spec.expr); if (!d) { toast('Can’t read that dice expression. Try 2d6+1.', 'warn'); return null; } Object.assign(roll, {expr: spec.expr.replace(/\s+/g, ''), total: d.total, parts: d.parts, outcome: 'dice'}); }
+  else if (spec.type === 'leth') { const r = rnd(100), tens = Math.floor(r / 10) % 10, ones = r % 10; Object.assign(roll, {r, t: spec.target, lethal: r <= spec.target, total: (tens || 10) + (ones || 10)}); roll.outcome = roll.lethal ? 'lethal' : 'damage'; }
+  else if (spec.type === 'san') Object.assign(roll, spec.pre);
+  Sound.dice(); addRoll(roll, false);
+  if (!roll.secret) send({t: 'roll', roll});
+  return roll;
+}
+function rollView(r) {
+  const who = r.by + (r.role === 'host' ? ' · Handler' : '') + (r.secret ? ' · secret' : '');
+  if (r.type === 'pct') return {who, lbl: r.label || 'Percentile test', num: fmtPct(r.r), out: OUT[r.outcome], cls: r.outcome, sub: `vs ${r.t}%${r.mod ? ` (${r.base} ${r.mod > 0 ? '+' : '−'} ${Math.abs(r.mod)})` : ''}`, numMax: 100};
+  if (r.type === 'dice') return {who, lbl: r.label || r.expr, num: String(r.total), out: '', cls: 'dice', sub: `${r.expr} · ${partsText(r.parts)}`};
+  if (r.type === 'leth') return {who, lbl: r.label || 'Lethality', num: r.lethal ? 'KILL' : String(r.total), out: r.lethal ? 'Lethal — target dies' : 'Not lethal — damage', cls: r.lethal ? 'lethal' : 'dice', sub: `rolled ${fmtPct(r.r)} vs ${r.t}%`};
+  if (r.type === 'san') return {who, lbl: 'Sanity check', num: fmtPct(r.r), out: OUT[r.outcome] + ` · −${r.loss} SAN`, cls: r.outcome, sub: `vs SAN ${r.t} · ${r.expr} → lost ${r.lossExpr} = ${r.loss} · SAN ${r.before} → ${r.after}`, flags: r.flags};
+  return {who, lbl: '', num: '?', out: '', cls: 'dice', sub: ''};
+}
+function addRoll(r, remote) {
+  S.log.unshift(r); S.log = S.log.slice(0, 150); LS.set('gb.log.' + S.role, S.log.slice(0, 80)); renderLog();
+  const v = rollView(r);
+  if (!remote) showResult(v);
+  if (!r.secret) spotlight(v);
+  if (remote && !tabVisible('log') && !tabVisible('dice')) badge('log', 1);
+  setTimeout(() => { if (r.outcome === 'crit') Sound.crit(); else if (r.outcome === 'fumble' || r.outcome === 'lethal') Sound.fumble(); }, 650);
+}
+function animateNum(el, final, isPct) {
+  let n = 0; const iv = setInterval(() => { el.textContent = isPct ? fmtPct(rnd(100)) : (/^\d+$/.test(final) ? rnd(Math.max(6, +final * 2)) : final); if (++n > 9) { clearInterval(iv); el.textContent = final; el.classList.remove('stamp'); void el.offsetWidth; el.classList.add('stamp'); } }, 55);
+}
+function viewHTML(v) { return `<div class="who">${esc(v.who)}</div><div class="lbl">${esc(v.lbl)}</div><div class="num o-${v.cls}">${esc(v.num)}</div>${v.out ? `<div class="out o-${v.cls}">${esc(v.out)}</div>` : ''}<div class="sub">${esc(v.sub)}</div>${v.flags && v.flags.length ? `<div class="flags">${v.flags.map(f => `<div class="flag">⚠ ${esc(f)}</div>`).join('')}</div>` : ''}`; }
+function showResult(v) { const el = $('#result'); if (!el) return; el.innerHTML = viewHTML(v); $('.who', el).hidden = true; animateNum($('.num', el), v.num, v.numMax === 100); }
+let spotT = 0;
+function spotlight(v) {
+  const el = $('#spot'); el.className = 'spot ' + v.cls; el.innerHTML = viewHTML(v);
+  requestAnimationFrame(() => el.classList.add('show')); animateNum($('.num', el), v.num, v.numMax === 100);
+  clearTimeout(spotT); spotT = setTimeout(() => el.classList.remove('show'), v.flags && v.flags.length ? 8000 : 5200);
+}
+function renderLog() {
+  const html = S.log.length ? `<div class="log-list">${S.log.map(r => { const v = rollView(r); return `<div class="log-item ${r.secret ? 'secret' : ''} ${r.role === S.role ? 'mine' : ''}"><div class="ln o-${v.cls}">${esc(v.num)}</div><div class="lt"><b>${esc(v.lbl)}</b><small>${esc(r.by)} · ${fmtTime(r.ts)} · ${esc(v.sub)}</small></div><div class="lo o-${v.cls}">${esc(r.secret ? 'secret' : (OUT[r.outcome] || ''))}</div></div>`; }).join('')}</div>`
+    : '<p class="hint">No rolls yet this session.</p>';
+  const lp = pane('log'); if (lp) lp.innerHTML = `<div class="sect">Roll log</div>${html}${S.log.length ? '<button class="btn sm ghost" style="margin-top:12px" id="clear-log">Clear log</button>' : ''}`;
+  const c = $('#clear-log'); if (c) c.onclick = () => { S.log = []; LS.set('gb.log.' + S.role, []); renderLog(); renderMini(); };
+  renderMini();
+}
+function renderMini() { const m = $('#mini-log'); if (!m) return; m.innerHTML = S.log.slice(0, 5).map(r => { const v = rollView(r); return `<div class="log-item ${r.secret ? 'secret' : ''} ${r.role === S.role ? 'mine' : ''}"><div class="ln o-${v.cls}">${esc(v.num)}</div><div class="lt"><b>${esc(v.lbl)}</b><small>${esc(r.by)} · ${fmtTime(r.ts)}</small></div><div class="lo o-${v.cls}">${esc(r.secret ? 'secret' : (OUT[r.outcome] || ''))}</div></div>`; }).join('') || '<p class="hint">Rolls from both sides appear here.</p>'; }
+
+/* ---------- dice tray ---------- */
+function diceHTML() {
+  return `<div class="result" id="result"><div class="result-empty">The dice are waiting.</div></div>
+  <div class="sect">Percentile test</div>
+  <div class="pct-row"><input class="inp pct-t" id="pct-target" type="number" value="50" min="0" max="100"><input class="inp" id="pct-label" placeholder="What is it for? (optional)"><button class="btn primary" id="pct-roll">Roll d100</button></div>
+  <div class="mods">${[-40, -20, 0, 20, 40].map(v => `<button class="mod ${v === S.mod ? 'on' : ''} ${v < 0 ? 'neg' : ''}" data-modset="self" data-v="${v}">${v > 0 ? '+' + v : v === 0 ? '±0' : '−' + (-v)}</button>`).join('')}</div>
+  <div class="sect">Dice pool</div>
+  <div class="dice-grid">${[4, 6, 8, 10, 12, 20, 100].map(n => `<button class="die" data-die="${n}" title="Add a d${n}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">${P['d' + n]}</svg><span>d${n}</span></button>`).join('')}</div>
+  <div class="expr-row"><input class="inp" id="expr" placeholder="Click dice or type 2d6+1" spellcheck="false"><button class="btn ghost" id="expr-clear">Clear</button><button class="btn primary" id="expr-roll">Roll</button></div>
+  ${S.role === 'host' ? `<label class="toggle"><input type="checkbox" id="secret"> Secret roll — only you see it</label>` : ''}
+  <div class="sect">Recent</div><div id="mini-log" class="log-list"></div>`;
+}
+function bindDice() {
+  const p = pane('dice');
+  p.addEventListener('click', e => { const m = e.target.closest('[data-modset="self"]'); if (m) setMod(+m.dataset.v); });
+  $('#pct-roll').onclick = () => { const base = parseInt($('#pct-target').value, 10) || 0; rollTest({label: $('#pct-label').value.trim() || 'Percentile test', base}, S.mod, true); };
+  $('#pct-target').onkeydown = $('#pct-label').onkeydown = e => { if (e.key === 'Enter') $('#pct-roll').click(); };
+  $$('.die', p).forEach(b => b.onclick = () => {
+    const n = b.dataset.die, inp = $('#expr'), v = inp.value.replace(/\s+/g, ''), m = v.match(/(^|[+-])(\d*)d(\d+)$/i);
+    inp.value = m && m[3] === n ? v.slice(0, v.length - m[0].length) + m[1] + ((parseInt(m[2] || '1', 10)) + 1) + 'd' + n : (v ? v + '+' : '') + '1d' + n;
+  });
+  $('#expr-clear').onclick = () => $('#expr').value = '';
+  $('#expr-roll').onclick = () => { const v = $('#expr').value.trim(); if (!v) { toast('Add some dice first.', 'warn'); return; } doRoll({type: 'dice', expr: v}); };
+  $('#expr').onkeydown = e => { if (e.key === 'Enter') $('#expr-roll').click(); };
+  const sc = $('#secret'); if (sc) sc.onchange = () => S.secret = sc.checked;
+  renderMini();
+}
+
+/* =====================  DOSSIERS / HANDOUTS  ===================== */
+const CLASSES = ['UNCLASSIFIED', 'CONFIDENTIAL', 'SECRET', 'TOP SECRET', 'TOP SECRET // ORCON', 'EYES ONLY'];
+const clsKey = c => /^TOP/.test(c) ? 't' : /^SECRET/.test(c) ? 's' : /^CONF/.test(c) ? 'c' : /^EYES/.test(c) ? 'e' : 'u';
+const redactBody = b => String(b || '').replace(/\|\|([\s\S]+?)\|\|/g, (m, t) => '||' + '█'.repeat(Math.max(3, t.length)) + '||');
+function memoBody(h, hostView) { return esc(h.body).replace(/\|\|([\s\S]+?)\|\|/g, (m, t) => hostView ? `<span class="redact host">${t}</span>` : `<span class="redact">${t}</span>`); }
+function memoHTML(h, hostView) {
+  const k = clsKey(h.cls);
+  return `<article class="paper"><div class="band top bg-${k}">${esc(h.cls)}</div><div class="ph"><span>OPERATIONAL MEMORANDUM</span><span>REF ${esc(h.id.slice(0, 6).toUpperCase())}</span></div>
+    <h2>${esc(h.title)}</h2><div class="pb">${memoBody(h, hostView)}</div><div class="rubber c-${k}">${esc(h.cls.split(' //')[0])}</div><div class="band bot bg-${k}">${esc(h.cls)}</div></article>`;
+}
+function hostDossierHTML() {
+  return `<div class="sect">Prepare</div>
+  <div class="drop" id="drop"><b>Drop images or PDFs</b>Maps, photos, case files — or click to choose. Prepare them before the session.</div>
+  <div class="sect">Compose a memo</div>
+  <div class="memo-form"><input class="inp" id="m-title" placeholder="Title — e.g. AUTOPSY REPORT 77‑B"><select class="inp" id="m-cls">${CLASSES.map(c => `<option>${c}</option>`).join('')}</select>
+  <textarea class="inp" id="m-body" placeholder="Body text. Wrap words in ||double bars|| to redact them — the hidden text never leaves your machine."></textarea><button class="btn" id="m-add">Add memo to dossiers</button></div>
+  <div class="sect">Dossiers</div><div id="d-list"></div>`;
+}
+function bindHostDossiers() {
+  const drop = $('#drop'), fi = $('#file-in');
+  drop.onclick = () => fi.click();
+  fi.onchange = () => { handleFiles(fi.files); fi.value = ''; };
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+  $('#m-add').onclick = () => {
+    const title = $('#m-title').value.trim(), body = $('#m-body').value; if (!title && !body.trim()) { toast('Give the memo a title or some text.', 'warn'); return; }
+    addHostHandout({id: uid(), side: 'host', kind: 'memo', title: title || 'Untitled memo', cls: $('#m-cls').value, body, ts: Date.now()});
+    $('#m-title').value = ''; $('#m-body').value = '';
+  };
+}
+async function handleFiles(files) {
+  for (const f of files) {
+    try {
+      if (f.type.startsWith('image/')) { const data = await compressImage(f); addHostHandout({id: uid(), side: 'host', kind: 'image', title: f.name.replace(/\.[^.]+$/, ''), cls: 'CONFIDENTIAL', data, ts: Date.now()}); }
+      else if (f.type === 'application/pdf') { if (f.size > 15e6) { toast(`${f.name} is over 15 MB — too big to send smoothly.`, 'warn'); continue; } const data = await readAsDataURL(f); addHostHandout({id: uid(), side: 'host', kind: 'pdf', title: f.name.replace(/\.[^.]+$/, ''), cls: 'SECRET', data, ts: Date.now()}); }
+      else toast(`${f.name}: only images and PDFs.`, 'warn');
+    } catch (e) { toast(`Couldn't read ${f.name}.`, 'bad'); }
+  }
+}
+const readAsDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+async function compressImage(file) {
+  const url = URL.createObjectURL(file);
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+  const max = 2200, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  const png = file.type === 'image/png' && file.size < 1.5e6; if (!png) { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); }
+  x.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+  return c.toDataURL(png ? 'image/png' : 'image/jpeg', .86);
+}
+function addHostHandout(h) { S.handouts.unshift(h); DB.put(h); renderDossiers(); toast(`“${h.title}” is ready to transmit.`, 'ok'); }
+function payload(h) { const o = {id: h.id, kind: h.kind, title: h.title, cls: h.cls, ts: Date.now()}; if (h.kind === 'memo') o.body = redactBody(h.body); else o.data = h.data; return o; }
+function transmit(h, quiet) {
+  if (!(S.conn && S.conn.open)) { toast('Agent not connected — it will be waiting here.', 'warn'); return; }
+  send({t: 'handout', h: payload(h), quiet: !!quiet}); h.sent = true; h.acked = false; h.revoked = false; DB.put(h); renderDossiers();
+  if (!quiet) toast(`Transmitting “${h.title}”…`, 'ok');
+}
+function syncHave(ids) { // Agent reconnected: resend missing sent dossiers, recall revoked ones
+  const set = new Set(ids);
+  S.handouts.forEach(h => { if (h.sent && !h.revoked && !set.has(h.id)) transmit(h, true); });
+  ids.forEach(id => { const h = S.handouts.find(x => x.id === id); if (!h || h.revoked) send({t: 'revoke', id}); });
+}
+function thumbHTML(h) { return h.kind === 'image' ? `<div class="thumb" data-open="${h.id}" style="background-image:url('${h.data}')"></div>` : h.kind === 'pdf' ? `<div class="thumb pdf" data-open="${h.id}">PDF</div>` : `<div class="thumb" data-open="${h.id}">MEMO</div>`; }
+function renderDossiers() {
+  const host = S.role === 'host'; let el = host ? $('#d-list') : pane('dossiers'); if (!el) return;
+  if (!host) el.innerHTML = `<div class="sect">Received dossiers</div><div id="d-list"></div>`, el = $('#d-list');
+  if (!S.handouts.length) { el.innerHTML = `<p class="hint">${host ? 'Nothing prepared yet. Drop files above or compose a memo.' : 'Nothing yet. Handouts your Handler transmits will land here.'}</p>`; return; }
+  el.innerHTML = S.handouts.map(h => `<div class="dossier ${h.isNew ? 'new' : ''}">${thumbHTML(h)}
+    <div class="d-t" ${host ? '' : `data-open="${h.id}"`}>${host ? `<input data-ren="${h.id}" value="${esc(h.title)}">` : `<b>${esc(h.title)}</b>`}
+      <div class="d-meta">${host ? `<select data-cls="${h.id}">${CLASSES.map(c => `<option ${c === h.cls ? 'selected' : ''}>${c}</option>`).join('')}</select>` : `<span class="cls cls-${clsKey(h.cls)}">${esc(h.cls)}</span>`}
+      <small>${h.kind.toUpperCase()} · ${fmtTime(h.ts)}</small>${host && h.sent && !h.revoked ? `<span class="sent">${h.acked ? '✓ received' : '↗ sent'}</span>` : ''}</div></div>
+    <div class="d-act">${host ? (h.sent && !h.revoked ? `<button class="btn sm ghost" data-recall="${h.id}">Recall</button>` : `<button class="btn sm primary" data-tx="${h.id}">Transmit</button>`) + `<button class="btn sm ghost" data-del="${h.id}" title="Delete">Delete</button>` : `<button class="btn sm ghost" data-open="${h.id}">Open</button>`}</div></div>`).join('');
+  el.onclick = e => {
+    const t = e.target, get = id => S.handouts.find(h => h.id === id);
+    if (t.dataset.open) { const h = get(t.dataset.open); if (h) { h.isNew = false; openHandout(h); renderDossiers(); } }
+    if (t.dataset.tx) transmit(get(t.dataset.tx));
+    if (t.dataset.recall) { const h = get(t.dataset.recall); h.revoked = true; h.sent = false; DB.put(h); send({t: 'revoke', id: h.id}); renderDossiers(); toast(`“${h.title}” recalled from the Agent.`, 'ok'); }
+    if (t.dataset.del) { const h = get(t.dataset.del); if (!confirm(`Delete “${h.title}”?${h.sent ? ' It will also be recalled from the Agent.' : ''}`)) return; if (h.sent) send({t: 'revoke', id: h.id}); S.handouts = S.handouts.filter(x => x !== h); DB.del(h.id); renderDossiers(); }
+  };
+  el.onchange = e => { const t = e.target; if (t.dataset.cls) { const h = S.handouts.find(x => x.id === t.dataset.cls); h.cls = t.value; DB.put(h); } if (t.dataset.ren) { const h = S.handouts.find(x => x.id === t.dataset.ren); h.title = t.value || h.title; DB.put(h); } };
+}
+function receiveHandout(h, quiet) {
+  if (S.role !== 'agent') return;
+  const exists = S.handouts.find(x => x.id === h.id);
+  h.side = 'agent'; h.isNew = !quiet && !exists;
+  S.handouts = [h, ...S.handouts.filter(x => x.id !== h.id)]; DB.put(h); renderDossiers(); send({t: 'ack', id: h.id});
+  if (quiet || exists) return;
+  badge('dossiers', 1); Sound.type();
+  const k = clsKey(h.cls), inc = $('#incoming');
+  inc.innerHTML = `<div class="inc-card"><div class="eyebrow">Incoming transmission</div><h3>${esc(h.title)}</h3><div class="hint">${h.kind === 'memo' ? 'Memorandum' : h.kind === 'pdf' ? 'Document (PDF)' : 'Image'} from your Handler</div><span class="cls cls-${k}">${esc(h.cls)}</span><div class="scan"></div><div class="acts"><button class="btn ghost" id="inc-later">Later</button><button class="btn primary" id="inc-open">Open dossier</button></div></div>`;
+  inc.classList.add('open');
+  $('#inc-later').onclick = () => inc.classList.remove('open');
+  $('#inc-open').onclick = () => { inc.classList.remove('open'); h.isNew = false; openHandout(h); renderDossiers(); };
+}
+function revokeHandout(id) {
+  if (S.role !== 'agent') return; const h = S.handouts.find(x => x.id === id); if (!h) return;
+  S.handouts = S.handouts.filter(x => x.id !== id); DB.del(id); renderDossiers();
+  if ($('#lightbox').dataset.id === id) closeLightbox();
+  toast(`Dossier “${h.title}” was recalled by your Handler.`, 'warn');
+}
+async function openHandout(h) {
+  const lb = $('#lightbox'), k = clsKey(h.cls); let inner = '';
+  if (h.kind === 'memo') inner = memoHTML(h, S.role === 'host');
+  else if (h.kind === 'image') inner = `<img src="${h.data}" alt="">`;
+  else if (h.kind === 'pdf') { try { const b = await (await fetch(h.data)).blob(); inner = `<iframe src="${URL.createObjectURL(b)}"></iframe>`; } catch (e) { inner = '<p class="hint">Could not open this PDF.</p>'; } }
+  lb.dataset.id = h.id;
+  lb.innerHTML = `<div class="lb-frame ${h.kind}"><header><span class="cls cls-${k}">${esc(h.cls)}</span><b>${esc(h.title)}</b><span class="lb-sp"></span>${S.role === 'host' && !h.sent ? `<button class="btn sm primary" data-lb="tx">Transmit</button>` : ''}<button class="btn sm ghost" data-lb="close">Close</button></header><div class="lb-body">${inner}</div></div>`;
+  lb.classList.add('open');
+  lb.onclick = e => {
+    if (e.target === lb || e.target.dataset.lb === 'close') closeLightbox();
+    if (e.target.dataset.lb === 'tx') { transmit(h); closeLightbox(); }
+    if (e.target.tagName === 'IMG') e.target.parentElement.classList.toggle('zoomed');
+  };
+}
+function closeLightbox() { const lb = $('#lightbox'); lb.classList.remove('open'); lb.innerHTML = ''; lb.dataset.id = ''; }
+
+/* =====================  COMMS  ===================== */
+const SIGS = {
+  hand: {e: '✋', t: 'Wants to speak', s: 'Get the table’s attention', cls: ''},
+  hear: {e: '🔇', t: 'Can’t hear the table', s: 'Audio is dropping', cls: 'warn'},
+  see: {e: '📷', t: 'Can’t see the table', s: 'Camera view is off', cls: 'warn'},
+  pause: {e: '⏸', t: 'Needs a short break', s: 'Back in a minute', cls: ''},
+  x: {e: '✕', t: 'X‑card', s: 'Skip this content — no questions asked', cls: 'danger'}
+};
+function commsHTML() {
+  const agent = S.role === 'agent';
+  return `${agent ? `<div class="sect">Signal the table</div><div class="signals">${Object.entries(SIGS).map(([k, s]) => `<button class="sig ${k === 'x' ? 'x' : ''}" data-sig="${k}" ${k === 'x' ? 'style="grid-column:1/-1"' : ''}><span class="e">${s.e}</span><span><b>${s.t}</b><small>${s.s}</small></span></button>`).join('')}</div>` : ''}
+  <div class="sect">${agent ? 'Private line to Handler' : 'Private line to Agent'}</div>
+  ${agent ? '' : '<p class="hint" style="margin-top:-4px">Whisper secrets to the remote Agent. In table view, only a discreet notice appears on screen.</p>'}
+  <div class="thread" id="thread"></div>
+  <div class="compose"><input class="inp" id="msg-in" placeholder="${agent ? 'Message your Handler privately…' : 'Whisper to your Agent…'}" maxlength="1000"><button class="btn primary" id="msg-send">Send</button></div>`;
+}
+function bindComms() {
+  $$('.sig').forEach(b => b.onclick = () => { if (!send({t: 'sig', sig: b.dataset.sig, ts: Date.now()})) { toast('Not connected.', 'warn'); return; } b.classList.add('sent'); toast(`Signal sent: ${SIGS[b.dataset.sig].t}`, 'ok'); setTimeout(() => b.classList.remove('sent'), 30000); });
+  const go = () => { const v = $('#msg-in').value.trim(); if (!v) return; const msg = {from: S.name, role: S.role, text: v, ts: Date.now()}; if (!send({t: 'msg', msg})) { toast('Not connected.', 'warn'); return; } addMsg(msg, false); $('#msg-in').value = ''; };
+  $('#msg-send').onclick = go; $('#msg-in').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+function addMsg(msg, remote) {
+  S.msgs.push(msg); renderThread();
+  if (!remote || msg.sys) return;
+  Sound.ping();
+  if (!tabVisible('comms')) {
+    badge('comms', 1);
+    if (S.role === 'host') toast(`✉ Private message from ${msg.from}`, 'ok'); // never show contents on the table screen
+    else toast(`✉ ${msg.from}: ${msg.text.slice(0, 80)}`, 'ok');
+  }
+}
+function renderThread() {
+  const t = $('#thread'); if (!t) return;
+  t.innerHTML = S.msgs.length ? S.msgs.map(m => m.sys ? `<div class="msg sys">${esc(m.text)} · ${fmtTime(m.ts)}</div>` : `<div class="msg ${m.role === S.role ? 'me' : ''}"><small>${esc(m.from)} · ${fmtTime(m.ts)}</small>${esc(m.text)}</div>`).join('') : '<p class="hint">No messages yet.</p>';
+  const p = pane('comms'); if (p) p.scrollTop = p.scrollHeight;
+}
+function onSignal(sig, ts) {
+  const s = SIGS[sig]; if (!s || S.role !== 'host') return;
+  sig === 'x' || sig === 'hand' ? Sound.alert() : Sound.ping();
+  addMsg({sys: true, text: `${S.remoteName || 'Agent'}: ${s.t}`, ts: ts || Date.now()}, true);
+  banner({id: 'sig-' + sig, cls: s.cls, ico: s.e, title: s.t, sub: `${esc(S.remoteName || 'Your Agent')} · ${s.s}`, actions: [{label: 'Acknowledge', primary: true, fn: () => send({t: 'sig-ack', sig})}]});
+}
+function banner({id, cls = '', ico = '', title, sub = '', actions = []}) {
+  const old = id && $('#b-' + CSS.escape(id)); if (old) old.remove();
+  const el = document.createElement('div'); el.className = 'banner ' + cls; if (id) el.id = 'b-' + id;
+  el.innerHTML = `<span class="ico">${ico}</span><span class="bt"><b>${title}</b><small>${sub}</small></span>${actions.map((a, i) => `<button class="btn sm ${a.primary ? 'primary' : 'ghost'}" data-i="${i}">${esc(a.label)}</button>`).join('')}`;
+  el.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const a = actions[+b.dataset.i]; el.remove(); a.fn && a.fn(); };
+  $('#banners').append(el); return el;
+}
+
+/* ---------- toasts ---------- */
+function toast(msg, kind = '') { const el = document.createElement('div'); el.className = 'toast ' + kind; el.textContent = msg; $('#toasts').append(el); setTimeout(() => el.classList.add('out'), 3800); setTimeout(() => el.remove(), 4300); }
+
+/* first paint */
+validateLobby();
+if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) fillDevices();
+if (!window.isSecureContext) toast('Camera needs HTTPS. Host this file online (see setup guide) or open it via localhost.', 'warn');
+</script>
+</body>
+</html>
